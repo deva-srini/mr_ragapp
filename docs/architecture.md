@@ -1,5 +1,10 @@
 # Architecture — Public Health Knowledge Assistant
 
+> **Superseded for the current design.** This page shows the first-version architecture (section
+> chunks, vector search, one active index). The live design (per-document workflows and indexes,
+> hierarchical chunks with hybrid search, streamed answers) is described with up-to-date diagrams in
+> [`solution-overview.html`](solution-overview.html).
+
 A visual version of this page: [`architecture.html`](architecture.html) (open it in a browser).
 Design details and the reasons behind each choice are in the spec, [`docs/spec/SPEC.md`](spec/SPEC.md);
 this page shows how the parts fit together and links back to the spec rather than repeating it.

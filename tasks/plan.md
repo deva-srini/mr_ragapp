@@ -80,14 +80,14 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T11 Grounded generation, citation verifier, `answer_question()`, `ragapp ask`
 - [x] T12 Input/output guardrails + query rewrite (Haiku, parallel)
 - [x] T13 FastAPI: `/ask`, `/chat`, sessions, evidence endpoints, rate limit + spend cap
-- [ ] **Checkpoint C**
+- [x] **Checkpoint C**
 
 ### Phase 4 — UI, evaluation, release
 - [x] T14 Chat UI
 - [x] T15 Smoke eval (`ragapp eval golden --suite smoke`)
-- [ ] T16 Production deploy: API + Tigris snapshot on Fly
-- [ ] T17 CI: GitHub Actions
-- [ ] T18 `outputs/acceptance_answers.json` + README
+- [x] T16 Production deploy: API + Tigris snapshot on Fly
+- [x] T17 CI: GitHub Actions
+- [x] T18 `outputs/acceptance_answers.json` + README
 - [ ] **Checkpoint D — P0 done**
 
 ## Risks and mitigations

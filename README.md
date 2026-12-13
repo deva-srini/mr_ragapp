@@ -5,6 +5,8 @@ A question-answering assistant for the 1910 school book *Principles of Public He
 book, with word-for-word quotes and the PDF page each quote comes from.
 
 - **Live app:** https://ragapp-api.fly.dev (chat UI; API under `/api/v1`, OpenAPI at `/docs`)
+- **Solution overview (start here):** [`docs/solution-overview.html`](docs/solution-overview.html) —
+  system design, flow diagrams, techniques, experiments, evaluation and future work
 - **Design:** [`docs/spec/SPEC.md`](docs/spec/SPEC.md) (spec, versioned) ·
   [`docs/architecture.md`](docs/architecture.md) / [`.html`](docs/architecture.html) (diagrams)
 - **Data-driven decisions:** [`docs/experiments/README.md`](docs/experiments/README.md)

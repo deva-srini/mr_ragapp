@@ -85,9 +85,9 @@ index can be loaded, the chat UI should stay reachable and say so, rather than d
 
 Trade-off on the `ingest` extra: without it, pyright cannot resolve the Docling, pypdf and
 RapidOCR imports in `src/ingestion/`, and several ingestion test modules fail at import, so the
-job installs it. On Linux that pulls PyTorch with its CUDA libraries (a few GB), which makes the
-install step the slowest part of the job. Pointing PyTorch at the CPU-only wheel index would cut
-this substantially; it changes `uv.lock`, so it is left as a separate decision.
+job installs it. On Linux, `pyproject.toml` takes PyTorch and torchvision from the CPU-only wheel
+index (the runners have no GPU), which keeps the install to a few hundred MB instead of several GB
+of CUDA libraries; macOS keeps the regular wheels.
 
 ### `.github/workflows/deploy.yml` (pushes to `main`, or run by hand)
 

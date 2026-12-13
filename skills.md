@@ -765,3 +765,27 @@ corrected by hand.
 - **Corrections / decisions:** the author chose to keep AQ3 as a documented limitation (over
   revising the golden key points or the answer prompt). Claude set the exception just below every
   measured AQ3 score, so a real regression still fails the gate.
+
+### 43. Solution overview document (sub-agent); doc consistency — 2026-12-13
+
+- **Goal:** one reviewer-facing HTML document covering everything the brief asks for (system
+  design, flow diagrams, OCR, chunking, retrieval and prompt, techniques, frameworks,
+  experiments, evaluation, acceptance answers, traceability, AI-assisted development,
+  limitations, future work).
+- **Tools / models:** Opus 5.5 sub-agent; Claude in Chrome for visual checks.
+- **Key prompts:** "Prepare a html and use existing README.md file to populate whatever is asked
+  as a submission document … system design, flow diagrams, techniques used, experiments,
+  frameworks used and also future enhancements."
+- **AI output:** `docs/solution-overview.html` (self-contained, 6 inline SVG diagrams and a
+  chart, light/dark, 360 px); named "solution overview" per the CLAUDE.md wording rules.
+- **Validation:** tags balance, 42 internal links resolve, forbidden-word grep clean; checked in
+  Chrome at 1440 px (dark and forced light) and 360 px in an iframe. Not checked: OS light-mode
+  switch, a real phone, a screen reader.
+- **Corrections / decisions:** the agent found stale or wrong statements that were then fixed:
+  deploy guide still describing CUDA PyTorch; S1 agreement range; unticked tasks in the plan;
+  spec CR12 claiming Langfuse was implemented and §3 listing Pydantic AI/RAGAS/OpenAI judge
+  (spec v2.8); the first-version architecture docs now point to the overview. Lead added C14
+  (AQ3 decision) to the document. Known leftovers: `skills.md` entries 14 and 15 appear twice
+  (not renumbered, since other docs cite entry numbers); evaluation runs don't record a git SHA.
+  The CI smoke run after the AQ3 change failed because the Anthropic account ran out of credit,
+  which also stops the live app from answering until it is topped up.

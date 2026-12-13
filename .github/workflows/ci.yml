@@ -39,9 +39,9 @@ jobs:
           restore-keys: hf-${{ runner.os }}-
 
       # Base + dev + the `ingest` extra (Docling, PyTorch). Without it pyright cannot resolve the
-      # ingestion imports and several ingestion test modules fail at import, so the heavier
-      # install (PyTorch with its CUDA wheels on Linux, a few GB) is the price of checking
-      # the whole code base. The API image does not include this extra.
+      # ingestion imports and several ingestion test modules fail at import. On Linux PyTorch and
+      # torchvision come from the CPU-only wheel index (pyproject.toml), a few hundred MB instead
+      # of several GB of CUDA libraries. The API image does not include this extra.
       - name: Install dependencies
         run: uv sync --all-extras
 

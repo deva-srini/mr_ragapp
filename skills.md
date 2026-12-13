@@ -934,3 +934,21 @@ corrected by hand.
 - **Corrections / decisions:** this reverses the earlier decision that a person starts every
   production deploy (entries 37, 40); the product owner chose automatic deploys gated by the checks
   and the smoke evaluation. Index changes still need `ragapp ingest approve`.
+
+### 52. CI/CD section with a visual flow in the solution overview — 2026-12-14
+
+- **Goal:** explain how CI and deploys work in GitHub, with a diagram.
+- **Tools / models:** Claude Code (Opus 5.5); Claude in Chrome for the visual check.
+- **Key prompts:** "can you add section in solution overview for CI flow and how its done in
+  github? give a visual flow".
+- **AI output:** new section 5 "CI/CD with GitHub Actions": a flow diagram (triggers → `ci.yml`
+  for pull requests; `deploy.yml` for `main`: checks ∥ image probe → smoke eval → deploy → live
+  app; docs-only pushes skipped; failure paths; secrets used), a triggers table, the jobs and
+  gates tables moved here from the flow section, and how runs are set up (uv and model caches,
+  CPU-only PyTorch, image probe assertions, smoke eval against the live index, `/readyz` poll,
+  concurrency and secret safety, timings). Later sections renumbered. `ci.yml`'s stale comment
+  about CUDA PyTorch corrected.
+- **Validation:** HTML parses, ids unique, anchors and markers resolve, 9 SVGs valid XML; the first
+  layout had an overflowing box and two misrouted arrows, seen in Chrome and fixed. The first
+  automatic deploy run passed checks (6m35s) ∥ image probe (2m22s) → smoke eval (1m34s) and
+  started the deploy on its own.

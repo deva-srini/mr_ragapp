@@ -123,6 +123,7 @@ footer { margin-top: 72px; border-top: 1px solid var(--rule); padding-top: 18px;
     <li><a href="#run">Running it from the command line</a></li>
     <li><a href="#design">System design</a></li>
     <li><a href="#flows">Flow diagrams</a></li>
+    <li><a href="#cicd">CI/CD with GitHub Actions</a></li>
     <li><a href="#ocr">OCR and pre-processing</a></li>
     <li><a href="#chunking">Chunking and embeddings</a></li>
     <li><a href="#retrieval">Retrieval and prompt</a></li>
@@ -340,7 +341,29 @@ Chroma: there is never more than one writer.</p>
 <figure><div class="svg-wrap"><svg viewBox="0 0 1000 330" role="img" aria-label="Release flows" xmlns="http://www.w3.org/2000/svg"><defs><marker id="r-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="r-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="g" x="5" y="32">Knowledge update: no code deploy</text><rect class="box" x="5" y="45" width="150" height="90" rx="2"/><text class="t" x="80.0" y="78.5">Ingest</text><text class="s" x="80.0" y="95.5">ragapp ingest run</text><text class="s" x="80.0" y="112.5">→ awaiting_review</text><rect class="box" x="173" y="45" width="150" height="90" rx="2"/><text class="t" x="248.0" y="78.5">Review</text><text class="s" x="248.0" y="95.5">document.md,</text><text class="s" x="248.0" y="112.5">run summary</text><polyline class="ln" points="155,90 173,90" marker-end="url(#r-a)"/><rect class="box" x="341" y="45" width="150" height="90" rx="2"/><text class="t" x="416.0" y="78.5">Publish</text><text class="s" x="416.0" y="95.5">publish_index.py:</text><text class="s" x="416.0" y="112.5">snapshot + manifest</text><polyline class="ln" points="323,90 341,90" marker-end="url(#r-a)"/><rect class="box accent" x="509" y="45" width="150" height="90" rx="2"/><text class="t accent" x="584.0" y="78.5">Approve</text><text class="s" x="584.0" y="95.5">ragapp ingest</text><text class="s" x="584.0" y="112.5">approve (a person)</text><polyline class="ln" points="491,90 509,90" marker-end="url(#r-a)"/><rect class="box" x="677" y="45" width="150" height="90" rx="2"/><text class="t" x="752.0" y="78.5">Pointer</text><text class="s" x="752.0" y="95.5">state/active/</text><text class="s" x="752.0" y="112.5">&lt;doc_id&gt;.json</text><polyline class="ln" points="659,90 677,90" marker-end="url(#r-a)"/><rect class="box" x="845" y="45" width="150" height="90" rx="2"/><text class="t" x="920.0" y="78.5">API reloads</text><text class="s" x="920.0" y="95.5">≤ 60 s poll, sha256</text><text class="s" x="920.0" y="112.5">check, atomic swap</text><polyline class="ln" points="827,90 845,90" marker-end="url(#r-a)"/><text class="g" x="5" y="192">Code change</text><rect class="box" x="5" y="205" width="150" height="90" rx="2"/><text class="t" x="80.0" y="247.0">Push to main</text><text class="s" x="80.0" y="264.0">or pull request</text><rect class="box" x="173" y="205" width="150" height="90" rx="2"/><text class="t" x="248.0" y="238.5">CI checks</text><text class="s" x="248.0" y="255.5">ruff, pyright, pytest,</text><text class="s" x="248.0" y="272.5">image probe</text><polyline class="ln" points="155,250 173,250" marker-end="url(#r-a)"/><rect class="box" x="341" y="205" width="150" height="90" rx="2"/><text class="t" x="416.0" y="238.5">Smoke eval</text><text class="s" x="416.0" y="255.5">17 turns, code</text><text class="s" x="416.0" y="272.5">checks + Opus judge</text><polyline class="ln" points="323,250 341,250" marker-end="url(#r-a)"/><rect class="box accent" x="509" y="205" width="150" height="90" rx="2"/><text class="t accent" x="584.0" y="238.5">Deploy</text><text class="s" x="584.0" y="255.5">automatic when</text><text class="s" x="584.0" y="272.5">both gates pass</text><polyline class="ln" points="491,250 509,250" marker-end="url(#r-a)"/><rect class="box" x="677" y="205" width="150" height="90" rx="2"/><text class="t" x="752.0" y="238.5">flyctl deploy</text><text class="s" x="752.0" y="255.5">remote build,</text><text class="s" x="752.0" y="272.5">one image</text><polyline class="ln" points="659,250 677,250" marker-end="url(#r-a)"/><rect class="box" x="845" y="205" width="150" height="90" rx="2"/><text class="t" x="920.0" y="238.5">/readyz</text><text class="s" x="920.0" y="255.5">polled up to 3 min</text><text class="s" x="920.0" y="272.5">on the public URL</text><polyline class="ln" points="827,250 845,250" marker-end="url(#r-a)"/><text class="l" x="500" y="320" style="text-anchor:middle">Each step runs only if the one before it passed. Rollback: ingest activate &lt;older approved version&gt; · fly deploy --image &lt;older image&gt;</text></svg></div>
 <figcaption>Two separate paths. A new index never needs a code deploy, and a code deploy never changes the index. A new index stops for a person at <code>approve</code>; code deploys automatically once the checks and the smoke evaluation pass.</figcaption></figure>
 
-<h3 id="ci-gates">Evaluation gates in GitHub Actions</h3>
+<p>How code changes are checked and deployed is in <a href="#cicd">section 5, CI/CD with GitHub Actions</a>.</p>
+</section>
+
+<!-- ============================================================== 5 -->
+<section id="cicd">
+<h2>5 · CI/CD with GitHub Actions</h2>
+<p>Two workflow files in <code>.github/workflows/</code> run every check and release. <a href="../.github/workflows/ci.yml"><code>ci.yml</code></a> holds
+the code checks. <a href="../.github/workflows/deploy.yml"><code>deploy.yml</code></a> is the release pipeline: it reuses
+<code>ci.yml</code> as its first job, then runs the smoke evaluation and the deploy. Index updates don't go through CI at all; they are
+approved with <code>ragapp ingest approve</code> and picked up by the running app (<a href="#flow-release">release flow</a>).</p>
+<figure><div class="svg-wrap"><svg viewBox="0 0 1000 600" role="img" aria-label="CI/CD flow in GitHub Actions" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ci-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="ci-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="l" x="14" y="20" style="text-anchor:start">Triggers</text><rect class="box" x="14" y="32" width="190" height="66" rx="2"/><text class="t" x="109.0" y="58">Pull request</text><text class="s" x="109.0" y="77">or push to another branch</text><rect class="box accent" x="14" y="118" width="190" height="66" rx="2"/><text class="t accent" x="109.0" y="144">Push to main</text><text class="s" x="109.0" y="163">code, config, prompts, UI</text><rect class="box" x="14" y="204" width="190" height="66" rx="2"/><text class="t" x="109.0" y="230">Run workflow</text><text class="s" x="109.0" y="249">on demand, Actions tab</text><rect class="box plan" x="14" y="290" width="190" height="66" rx="2"/><text class="t" x="109.0" y="316">Docs-only push</text><text class="s" x="109.0" y="335">docs/, skills/, *.md</text><text class="l" x="109" y="374" style="text-anchor:middle">skipped: no run</text><rect class="grp" x="250" y="22" width="300" height="88"/><text class="l" x="258" y="40" style="text-anchor:start">ci.yml</text><rect class="box" x="262" y="48" width="276" height="54" rx="2"/><text class="t" x="400.0" y="74">Checks only</text><text class="s" x="400.0" y="93">lint · types · tests · image probe</text><polyline class="ln" points="204,65 262,75" marker-end="url(#ci-a)"/><rect class="grp" x="250" y="130" width="736" height="250"/><text class="l" x="258" y="148" style="text-anchor:start">deploy.yml (one run at a time; never cancelled mid-deploy)</text><polyline class="ln" points="204,151 262,196" marker-end="url(#ci-a)"/><polyline class="ln" points="204,237 262,226" marker-end="url(#ci-a)"/><rect class="box" x="262" y="160" width="210" height="74" rx="2"/><text class="t" x="367.0" y="186">1a · Lint, types, tests</text><text class="s" x="367.0" y="205">ruff, pyright, pytest</text><text class="s" x="367.0" y="222">~6 min</text><rect class="box" x="262" y="244" width="210" height="74" rx="2"/><text class="t" x="367.0" y="270">1b · Image probe</text><text class="s" x="367.0" y="289">build, start as app,</text><text class="s" x="367.0" y="306">/healthz /readyz · ~2 min</text><text class="l" x="367" y="340" style="text-anchor:middle">job 1: checks (ci.yml reused)</text><rect class="box accent" x="520" y="186" width="210" height="108" rx="2"/><text class="t accent" x="625.0" y="212">2 · Smoke eval</text><text class="s" x="625.0" y="231">17 golden turns, live index</text><text class="s" x="625.0" y="248">Claude + Cohere, Opus judge</text><text class="s" x="625.0" y="265">gates: thresholds.yaml</text><text class="s" x="625.0" y="282">~1.5 min · report artifact</text><polyline class="ln" points="472,197 520,220" marker-end="url(#ci-a)"/><polyline class="ln" points="472,281 520,260" marker-end="url(#ci-a)"/><rect class="box" x="770" y="186" width="200" height="108" rx="2"/><text class="t" x="870.0" y="212">3 · Deploy</text><text class="s" x="870.0" y="231">flyctl deploy</text><text class="s" x="870.0" y="248">(Fly remote builder)</text><text class="s" x="870.0" y="265">then /readyz polled</text><text class="s" x="870.0" y="282">up to 3 min</text><polyline class="ln" points="730,240 770,240" marker-end="url(#ci-a)"/><rect class="box plan" x="520" y="400" width="450" height="70" rx="2"/><text class="t" x="745" y="428">Any job fails → the run stops</text><text class="s" x="745" y="450">production keeps the last good release</text><polyline class="ln dash" points="625,294 625,400" marker-end="url(#ci-d)"/><polyline class="ln dash" points="367,318 367,390 560,390 560,400" marker-end="url(#ci-d)"/><rect class="box accent" x="770" y="500" width="200" height="74" rx="2"/><text class="t accent" x="870.0" y="526">Fly.io app</text><text class="s" x="870.0" y="545">ragapp-api.fly.dev</text><text class="s" x="870.0" y="562">new release live</text><polyline class="ln" points="870,294 870,320 990,320 990,537 970,537" marker-end="url(#ci-a)"/><rect class="box" x="14" y="410" width="450" height="164" rx="2"/><text class="t" x="239.0" y="436">GitHub repository secrets</text><text class="s" x="239.0" y="455">smoke eval: ANTHROPIC_API_KEY, COHERE_API_KEY,</text><text class="s" x="239.0" y="472">AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,</text><text class="s" x="239.0" y="489">AWS_ENDPOINT_URL_S3, BUCKET_NAME (read the live index)</text><text class="s" x="239.0" y="506">deploy: FLY_API_TOKEN (deploy-scoped, 30 days)</text><text class="s" x="239.0" y="523">masked as *** in logs; not given to pull requests from forks</text></svg></div><figcaption>Pull requests run the checks only. A push to <code>main</code> that changes code runs all three jobs; each starts only if the one before it passed, so production only changes when the code checks and the smoke evaluation are green. Dashed: failure paths.</figcaption></figure>
+
+<h3>What triggers what</h3>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Event</th><th scope="col">Workflow</th><th scope="col">Jobs</th></tr></thead>
+<tbody>
+<tr><td>Pull request, or push to any branch other than <code>main</code></td><td><code>ci.yml</code></td><td>Checks only (lint, types, tests, image probe). A newer push to the same pull request cancels the older run.</td></tr>
+<tr><td>Push to <code>main</code> that changes code, config, prompts, the UI or the workflows</td><td><code>deploy.yml</code></td><td>Checks → smoke eval → deploy, automatically</td></tr>
+<tr><td>Push to <code>main</code> that only changes <code>docs/</code>, <code>skills/</code> or Markdown files</td><td>none</td><td>Skipped (<code>paths-ignore</code>): no checks, no paid smoke eval, no redeploy</td></tr>
+<tr><td>“Run workflow” in the Actions tab</td><td><code>deploy.yml</code></td><td>The full pipeline on demand, e.g. to redeploy</td></tr>
+</tbody></table></div>
+
+<h3 id="ci-gates">Jobs and evaluation gates</h3>
 <p>Pull requests and pushes to other branches run the checks only (<a href="../.github/workflows/ci.yml"><code>ci.yml</code></a>).
 On <code>main</code>, <a href="../.github/workflows/deploy.yml"><code>deploy.yml</code></a> runs three jobs in order, and each starts only if the one before it passed:</p>
 <div class="table-wrap"><table>
@@ -360,11 +383,42 @@ On <code>main</code>, <a href="../.github/workflows/deploy.yml"><code>deploy.yml
 <tr><td>Mean faithfulness, mean key-point coverage, evidence page recall</td><td>All answer turns</td><td>Reported only</td></tr>
 </tbody></table></div>
 <p>The run exits non-zero on any gated failure, which stops the workflow before the deploy job.</p>
+
+<h3>How the runs are set up</h3>
+<ul>
+  <li><strong>Python and dependencies:</strong> <code>astral-sh/setup-uv</code> with Python 3.12 and a cache keyed on <code>uv.lock</code>. The checks
+    job installs every extra (Docling, PyTorch), because pyright and the ingestion tests need them. On Linux PyTorch comes from the CPU-only
+    wheel index, so the install is a few hundred MB instead of several GB of CUDA libraries. Docling's layout models are cached between runs.
+    The smoke eval installs only the runtime dependencies.</li>
+  <li><strong>Image probe:</strong> builds the production <code>Dockerfile</code> and starts it the way Fly does: as root on a root-owned
+    <code>/data</code>, with dummy keys and no index. It then asserts four things:
+    <ul>
+      <li><code>/healthz</code> returns 200;</li>
+      <li><code>/readyz</code> returns 503, because no index is loaded;</li>
+      <li>the server runs as the non-root <code>app</code> user;</li>
+      <li><code>app</code> can write to <code>/data</code>.</li>
+    </ul></li>
+  <li><strong>Smoke eval against production data:</strong> with <code>STORAGE_BACKEND=tigris</code>, the job reads the live index pointer and
+    snapshot from the Tigris bucket, the same index the app serves. Its Markdown report is kept as a run artifact.</li>
+  <li><strong>Deploy:</strong> <code>flyctl deploy</code> builds the image on Fly's remote builder with a deploy-scoped token. The job then
+    polls <code>https://ragapp-api.fly.dev/readyz</code> every 5 s for up to 3 minutes and fails if the new release doesn't report a loaded
+    index.</li>
+  <li><strong>Safety:</strong>
+    <ul>
+      <li>a concurrency group lets only one release run at a time, and a running deploy is never cancelled half-way;</li>
+      <li>secrets are masked in logs and aren't available to pull requests from forks;</li>
+      <li>no workflow uses the <code>pull_request_target</code> trigger;</li>
+      <li>workflow permissions are read-only (<code>contents: read</code>).</li>
+    </ul></li>
+  <li><strong>Typical timings:</strong> checks about 6 minutes and the image probe about 2 minutes (in parallel), then about 1.5 minutes of
+    smoke evaluation and a few minutes of deploy. The smoke eval costs about USD 1.50 in model calls per run.</li>
+</ul>
+<p>Required secrets and the one-time setup steps: <a href="deploy.md"><code>docs/deploy.md</code></a>.</p>
 </section>
 
-<!-- ============================================================== 5 -->
+<!-- ============================================================== 6 -->
 <section id="ocr">
-<h2>5 · OCR method and pre-processing</h2>
+<h2>6 · OCR method and pre-processing</h2>
 <p><strong>What the PDF really is.</strong> The PDF has 123 pages, and each page is one embedded JPEG
 (991 × 1403 px, about 120 DPI). None of them has a text layer. Each page is a browser print-out of the book's
 Project Gutenberg web edition, so it carries a print header (date, time, title) and a footer
@@ -435,9 +489,9 @@ runs through the generic pipeline with a minimal profile. When the refactor to t
 book's output stayed byte-identical.</p>
 </section>
 
-<!-- ============================================================== 6 -->
+<!-- ============================================================== 7 -->
 <section id="chunking">
-<h2>6 · Chunking and embedding strategy</h2>
+<h2>7 · Chunking and embedding strategy</h2>
 <p><strong>Hierarchical ("small-to-big") chunks.</strong> Small chunks match a question precisely; whole
 sections give the model the context around the match. The live index uses both:</p>
 <ul>
@@ -475,12 +529,12 @@ Sonnet writes a summary, keywords and likely questions for each parent.</p>
   <li><strong>Snapshots</strong>: the index folder is packed as <code>.tar.gz</code> with a sha256 manifest (a few MB). The API downloads it, verifies it, and swaps it in atomically; in-flight requests finish on the old one.</li>
   <li><strong>Human approval</strong>: every run that changes the index stops in <code>awaiting_review</code>. <code>ragapp ingest approve &lt;run_id&gt;</code> moves the document's pointer. <code>--no-review</code> is refused in production, and <code>ingest activate</code> (rollback) only accepts versions that were approved before.</li>
 </ul>
-<p>Why this configuration: experiment E2 (<a href="#experiments">section 10</a>) compared 6 chunking strategies × 6 search types × 2 pool sizes.</p>
+<p>Why this configuration: experiment E2 (<a href="#experiments">section 11</a>) compared 6 chunking strategies × 6 search types × 2 pool sizes.</p>
 </section>
 
-<!-- ============================================================== 7 -->
+<!-- ============================================================== 8 -->
 <section id="retrieval">
-<h2>7 · Retrieval and LLM prompt construction</h2>
+<h2>8 · Retrieval and LLM prompt construction</h2>
 
 <h3>Query rewrite and sub-queries</h3>
 <p>Haiku 4.5 (<code>prompts/rewrite.v1.md</code>) gets the latest message, the last 4 turns and returns a typed
@@ -553,9 +607,9 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 8 -->
+<!-- ============================================================== 9 -->
 <section id="techniques">
-<h2>8 · Techniques used</h2>
+<h2>9 · Techniques used</h2>
 <div class="table-wrap"><table>
 <thead><tr><th>Technique</th><th>Why</th></tr></thead>
 <tbody>
@@ -579,9 +633,9 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 9 -->
+<!-- ============================================================== 10 -->
 <section id="stack">
-<h2>9 · Frameworks, models and services</h2>
+<h2>10 · Frameworks, models and services</h2>
 <p class="muted">Versions are the ones locked in <code>uv.lock</code>, pinned in <code>pyproject.toml</code> or set in <code>config/default.yaml</code>.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Name</th><th>Version / id</th><th>Role</th></tr></thead>
@@ -613,9 +667,9 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 10 -->
+<!-- ============================================================== 11 -->
 <section id="experiments">
-<h2>10 · Experiments and data-driven decisions</h2>
+<h2>11 · Experiments and data-driven decisions</h2>
 <p>Every measured check and decision is logged in <a href="experiments/README.md">docs/experiments/README.md</a>.
 Raw runs are kept in <code>experiments/experiments.db</code> (local). For the experiments themselves, the hypothesis, metrics and
 decision rule are written and committed before the run (spec §9.2).</p>
@@ -686,9 +740,9 @@ own result (the simpler <code>section</code> + vector setup) is kept unchanged i
 </div>
 </section>
 
-<!-- ============================================================== 11 -->
+<!-- ============================================================== 12 -->
 <section id="evaluation">
-<h2>11 · Evaluation and quality</h2>
+<h2>12 · Evaluation and quality</h2>
 
 <h3>Golden dataset</h3>
 <p><a href="../eval/golden/golden.v1.yaml"><code>eval/golden/golden.v1.yaml</code></a> has 20 multi-turn conversations with 70 turns in all
@@ -799,9 +853,9 @@ the separate points it makes."</p>
 </ul>
 </section>
 
-<!-- ============================================================== 12 -->
+<!-- ============================================================== 13 -->
 <section id="acceptance">
-<h2>12 · Acceptance questions</h2>
+<h2>13 · Acceptance questions</h2>
 <p>Generated with <code>ragapp ask --acceptance</code> on the live index
 <code>principles_of_public_health--hierarchical-20261213131746-6eadad</code> on 2026-12-13. Every chunk id was checked against that index.
 Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptance_answers.json</code></a>. Quotes are word for word from the book
@@ -819,7 +873,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 <tr><td><code>p051_encouragement-of-disease-by-uncleanly-habits_01_P</code></td><td class="num">51</td><td class="num">75</td><td>"Everything taken from a sickroom should be boiled before it is used again."</td></tr>
 <tr><td><code>p060_transmission-of-disease-through-the-air_01_P</code></td><td class="num">60</td><td class="num">90</td><td>"Everyone, whether sick or well, ought to hold a handkerchief before the mouth when sneezing or coughing."</td></tr>
 </tbody></table></div>
-<p class="muted">Printed page "2" on the first row is a known OCR issue: a missed <code>[3]</code> label (see <a href="#limitations">section 15</a>). The PDF page is correct.</p>
+<p class="muted">Printed page "2" on the first row is a known OCR issue: a missed <code>[3]</code> label (see <a href="#limitations">section 16</a>). The PDF page is correct.</p>
 </div>
 
 <div class="aq">
@@ -843,7 +897,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 <h3>AQ3 · Why are preventing germs from entering the body and maintaining a clean environment together more effective than either alone?</h3>
 <p class="muted">Full question: "Based on the principles described in the book, explain why preventing germs from entering the body and maintaining a clean environment together are more effective than either measure alone in reducing disease."</p>
 <div class="answer"><p>The book never directly compares the two measures, but it describes how they work together. It says there are three ways to fight germs: keep the body so strong that germs cannot live in it, keep germs out of the body, and stop germs piling up in the world by killing as many as possible. Germs that cause disease come only from a person or animal sick with that disease, so killing the germs that come from the sick means no one else can catch it. Keeping germs out of the body is also practical: people spread germs through the air by coughing, sneezing and spitting, so holding a handkerchief to the mouth and never spitting on floors or sidewalks keeps germs out of the air and out of other people's lungs. A clean environment matters because dirt, damp and darkness give germs a place to grow. A fly carrying germs landing in a dirty yard plants them in a favorable spot, but in a clean, sunny yard they will not even get a start. Dirt itself does not cause disease, but it is an indirect cause. So clean surroundings reduce the germs around us, and careful habits stop the ones that remain from reaching our bodies.</p></div>
-<p class="muted">Confidence 0.76 (high) · uncertainty: "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from the separate points it makes." · judge: <strong>below the thresholds</strong>, reported but not gated (see <a href="#evaluation">section 11</a>)</p>
+<p class="muted">Confidence 0.76 (high) · uncertainty: "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from the separate points it makes." · judge: <strong>below the thresholds</strong>, reported but not gated (see <a href="#evaluation">section 12</a>)</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Chunk id</th><th class="num">Page</th><th class="num">Printed</th><th>Quote</th></tr></thead>
 <tbody>
@@ -882,9 +936,9 @@ or removed; extra keys are added beside them. A shortened sample from <code>outp
 }</code></pre>
 </section>
 
-<!-- ============================================================== 13 -->
+<!-- ============================================================== 14 -->
 <section id="tracing">
-<h2>13 · Tracking, monitoring and traceability</h2>
+<h2>14 · Tracking, monitoring and traceability</h2>
 <p>The goal is to link every answer to the context it was retrieved from, the prompt and model that wrote it, and the index and code that served it.
 Most of the identifiers are already recorded; the single linked view is not built yet.</p>
 <div class="table-wrap"><table>
@@ -911,9 +965,9 @@ and prompt file names give the model ids and prompt versions for that release. W
 the Langfuse step.</p>
 </section>
 
-<!-- ============================================================== 14 -->
+<!-- ============================================================== 15 -->
 <section id="ai-dev">
-<h2>14 · How AI-assisted development was used</h2>
+<h2>15 · How AI-assisted development was used</h2>
 <p>The whole project was built with AI assistance and logged as it happened in <a href="../skills.md"><code>skills.md</code></a>: 51 numbered entries,
 each recording the goal, the tools, the key prompts, what was generated, how it was validated, and what was corrected or decided.</p>
 
@@ -1056,9 +1110,9 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 15 -->
+<!-- ============================================================== 16 -->
 <section id="limitations">
-<h2>15 · Assumptions, limitations and known failure cases</h2>
+<h2>16 · Assumptions, limitations and known failure cases</h2>
 <h3>Assumptions</h3>
 <ul>
   <li><strong>English only;</strong> readers can't upload documents. The knowledge base is this one book, but ingestion is generic: a new document needs a profile and gets its own workflow and index.</li>
@@ -1089,9 +1143,9 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 16 -->
+<!-- ============================================================== 17 -->
 <section id="future">
-<h2>16 · Future enhancements</h2>
+<h2>17 · Future enhancements</h2>
 <h3>Next steps from the logs</h3>
 <ol>
   <li><strong>Improve AQ3</strong> (currently a documented limitation, reported but not gated, C15). Options:

@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 1.0
+Version: 1.1
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -76,6 +76,8 @@ in a chat UI and get answers that are **grounded in the book**, with supporting 
 ---
 
 ## 2. Capability map
+
+Architecture overview with diagrams: [`docs/architecture.md`](../architecture.md) and the visual version [`docs/architecture.html`](../architecture.html).
 
 | Module id | Responsibility | Depends on |
 |---|---|---|
@@ -809,7 +811,8 @@ ragapp/
 ├── docs/
 │   ├── spec/                  # rawspec.md, SPEC.md
 │   ├── experiments/           # E1–E5 decision records
-│   └── architecture.md
+│   ├── architecture.md        # Mermaid diagrams (renders on GitHub)
+│   └── architecture.html      # visual version of the same overview
 ├── .github/workflows/         # ci.yml, deploy.yml
 ├── Dockerfile
 ├── pyproject.toml             # packages = core, ingestion, answer_engine, evaluation, experiments
@@ -1037,3 +1040,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 0.4 | 2026-12-13 | Golden dataset detailed: 20 multi-turn conversations, 70 turns, page + quote evidence |
 | 0.5 | 2026-12-13 | Experiment tracking in SQLite with own metrics and paired bootstrap, no library; `standalone_query` on golden follow-ups |
 | 1.0 | 2026-12-13 | Locked. All decisions approved with defaults; smoke suite moved to P0; reviewer-facing wording (core requirements, acceptance questions); versioning header and change history |
+| 1.1 | 2026-12-13 | Link to the architecture overview (`docs/architecture.md`, `docs/architecture.html`) from §2 and the project tree |

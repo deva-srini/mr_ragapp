@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Assistant Architecture</title>
+<style>
+:root {
+  --mr-navy: #0F1E32; --mr-blue: #3350B8; --mr-grey: #878F99; --mr-grey-dark: #6D767C; --mr-white: #FFFFFF;
+  --bg: var(--mr-white); --text: var(--mr-navy); --muted: #59626C; --accent: var(--mr-blue);
+  --line: var(--mr-grey-dark); --surface: #F4F6F9; --surface-accent: #EEF1FA; --rule: #D9DDE2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B1626; --text: #E8ECF2; --muted: #A9B1BB; --accent: #8FA4F0;
+    --line: #8B95A1; --surface: #13233A; --surface-accent: #1A2C4F; --rule: #2A3A52;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B1626; --text: #E8ECF2; --muted: #A9B1BB; --accent: #8FA4F0;
+  --line: #8B95A1; --surface: #13233A; --surface-accent: #1A2C4F; --rule: #2A3A52;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 18px/1.55 Arial, Helvetica, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 48px 16px 80px; }
+header { border-bottom: 1px solid var(--rule); padding-bottom: 28px; margin-bottom: 8px; }
+.eyebrow { color: var(--accent); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+h1 { font-weight: 300; font-size: clamp(32px, 5vw, 48px); line-height: 1.15; margin: 0 0 14px; }
+h2 { font-weight: 300; font-size: clamp(24px, 3.4vw, 32px); margin: 56px 0 10px; }
+p { margin: 0 0 14px; max-width: 72ch; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+nav ol { display: flex; flex-wrap: wrap; gap: 8px 22px; list-style: none; padding: 0; margin: 20px 0 0; font-size: 16px; }
+nav a { text-decoration: none; border-bottom: 1px solid currentColor; }
+figure { margin: 22px 0 18px; border: 1px solid var(--rule); background: var(--bg); padding: 12px; overflow-x: auto; }
+figure svg { display: block; width: 100%; min-width: 620px; height: auto; }
+figcaption { font-size: 15px; color: var(--muted); margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 16px; margin: 10px 0 8px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 700; }
+.table-wrap { overflow-x: auto; }
+.tag { display: inline-block; font-size: 13px; border: 1px solid var(--accent); color: var(--accent); padding: 0 6px; margin-left: 4px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; }
+footer { margin-top: 64px; border-top: 1px solid var(--rule); padding-top: 18px; font-size: 15px; color: var(--muted); }
+/* diagram styles */
+.box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.box.accent { fill: var(--surface-accent); stroke: var(--accent); stroke-width: 1.6; }
+.grp { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 5 4; }
+.t { fill: var(--text); font: 700 16px Arial, Helvetica, sans-serif; text-anchor: middle; }
+.t.accent { fill: var(--accent); }
+.s { fill: var(--muted); font: 13.5px Arial, Helvetica, sans-serif; text-anchor: middle; }
+.g { fill: var(--muted); font: 13.5px Arial, Helvetica, sans-serif; }
+.l { fill: var(--muted); font: italic 13px Arial, Helvetica, sans-serif; text-anchor: middle; }
+.ln { fill: none; stroke: var(--line); stroke-width: 1.4; }
+.ln.dash { stroke-dasharray: 6 4; stroke: var(--accent); }
+.ahd { fill: var(--line); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">Architecture · first release</p>
+  <h1>Public Health Knowledge Assistant</h1>
+  <p>A question-answering assistant over <em>Principles of Public Health</em> (1910), a 123-page scanned book.
+  Every answer is grounded in the book and cites the pages it came from.</p>
+  <p class="muted">This page shows how the parts fit together. The reasons behind each choice are in the
+  design spec (<code>docs/spec/SPEC.md</code>); section numbers below point to it. Parts planned for a later
+  release are marked <span class="tag">P1</span>.</p>
+  <nav aria-label="Sections"><ol>
+    <li><a href="#context">1 · System context</a></li>
+    <li><a href="#modules">2 · Modules</a></li>
+    <li><a href="#ingestion">3 · Ingestion flow</a></li>
+    <li><a href="#question">4 · Question flow</a></li>
+    <li><a href="#deployment">5 · Deployment</a></li>
+  </ol></nav>
+</header>
+
+<section id="context">
+  <h2>1 · System context</h2>
+  <p>Readers use a chat UI served by one Fly.io app. The answer engine calls Anthropic for guardrails,
+  query rewriting and answers, and Cohere for embeddings and reranking. The book's index lives inside the
+  app as a read-only snapshot, built by the ingestion job and shipped through Tigris object storage.</p>
+  <figure><svg viewBox="0 0 980 440" role="img" aria-label="System context"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box " x="20" y="185" width="150" height="70"/><text class="t " x="95.0" y="216.5">Reader</text><text class="s" x="95.0" y="235.5">in a browser</text><rect class="grp" x="230" y="20" width="330" height="400"/><text class="g" x="242" y="42">Fly.io app ragapp-api · fra</text><rect class="box " x="260" y="60" width="270" height="56"/><text class="t " x="395.0" y="84.5">Chat UI</text><text class="s" x="395.0" y="103.5">static HTML / JS</text><rect class="box " x="260" y="150" width="270" height="56"/><text class="t " x="395.0" y="184.0">FastAPI /api/v1</text><rect class="box accent" x="260" y="240" width="270" height="56"/><text class="t accent" x="395.0" y="274.0">Answer engine</text><rect class="box " x="260" y="330" width="270" height="66"/><text class="t " x="395.0" y="359.5">Local Chroma index</text><text class="s" x="395.0" y="378.5">read-only snapshot</text><path class="ln" d="M170,220 L258,92" marker-end="url(#ah)"/><text class="l" x="180" y="156">HTTPS</text><path class="ln" d="M395,116 L395,148" marker-end="url(#ah)"/><path class="ln" d="M395,206 L395,238" marker-end="url(#ah)"/><path class="ln" d="M395,296 L395,328" marker-end="url(#ah)"/><rect class="box " x="650" y="30" width="310" height="70"/><text class="t " x="805.0" y="61.5">Anthropic</text><text class="s" x="805.0" y="80.5">Haiku: guardrails, rewrite · Sonnet: answers</text><rect class="box " x="650" y="130" width="310" height="70"/><text class="t " x="805.0" y="161.5">Cohere</text><text class="s" x="805.0" y="180.5">embed-v4.0 · rerank-v3.5</text><rect class="box " x="650" y="230" width="310" height="80"/><text class="t " x="805.0" y="257.0">Tigris object storage</text><text class="s" x="805.0" y="276.0">PDF · parsed pages</text><text class="s" x="805.0" y="295.0">index snapshots</text><rect class="box accent" x="650" y="345" width="310" height="80"/><text class="t accent" x="805.0" y="372.0">Ingestion job</text><text class="s" x="805.0" y="391.0">Docling + RapidOCR</text><text class="s" x="805.0" y="410.0">developer machine in P0</text><path class="ln" d="M530,255 L648,70" marker-end="url(#ah)"/><path class="ln" d="M530,270 L648,165" marker-end="url(#ah)"/><path class="ln" d="M648,285 L532,360" marker-end="url(#ah)"/><text class="l" x="640" y="338">approved snapshot</text><path class="ln" d="M805,345 L805,312" marker-end="url(#ah)"/><text class="l" x="850" y="334">snapshot</text></svg><figcaption>Spec §1 objective, §3 tech stack, §11 deployment.</figcaption></figure>
+</section>
+
+<section id="modules">
+  <h2>2 · Modules</h2>
+  <p>Five Python packages under <code>src/</code>, plus the static UI in <code>web/</code>. Arrows point
+  from a module to what it depends on; the dashed arrow is a data contract, not a code import.</p>
+  <figure><svg viewBox="0 0 980 420" role="img" aria-label="Modules"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box " x="30" y="20" width="260" height="70"/><text class="t " x="160.0" y="51.5">chat_ui  (web/)</text><text class="s" x="160.0" y="70.5">sessions, evidence panel</text><rect class="box " x="360" y="20" width="260" height="70"/><text class="t " x="490.0" y="51.5">evaluation</text><text class="s" x="490.0" y="70.5">golden set, checks, judge</text><rect class="box " x="690" y="20" width="260" height="70"/><text class="t " x="820.0" y="51.5">experiments</text><text class="s" x="820.0" y="70.5">runs, metrics, compare</text><rect class="box accent" x="150" y="170" width="300" height="80"/><text class="t accent" x="300.0" y="197.0">answer_engine</text><text class="s" x="300.0" y="216.0">guardrails, rewrite, retrieve,</text><text class="s" x="300.0" y="235.0">generate, API</text><rect class="box accent" x="560" y="170" width="300" height="80"/><text class="t accent" x="710.0" y="197.0">ingestion</text><text class="s" x="710.0" y="216.0">OCR, clean, figures, chunk,</text><text class="s" x="710.0" y="235.0">embed, index, review</text><rect class="box " x="30" y="320" width="920" height="80"/><text class="t " x="490.0" y="356.5">core</text><text class="s" x="490.0" y="375.5">config · storage (object store, SQLite, Chroma) · metrics · models · CLI</text><path class="ln" d="M160,90 L240,168" marker-end="url(#ah)"/><text class="l" x="120" y="135">HTTP /api/v1</text><path class="ln" d="M450,90 L380,168" marker-end="url(#ah)"/><text class="l" x="482" y="140">answer_question()</text><path class="ln" d="M688,55 L622,55" marker-end="url(#ah)"/><path class="ln" d="M820,90 L760,168" marker-end="url(#ah)"/><path class="ln dash" d="M558,210 L452,210" marker-end="url(#ah)"/><text class="l" x="505" y="186">chunk schema +</text><text class="l" x="505" y="202">active_index.json</text><path class="ln" d="M300,250 L300,318" marker-end="url(#ah)"/><path class="ln" d="M710,250 L710,318" marker-end="url(#ah)"/></svg><figcaption>Every module uses <code>core</code>.</figcaption></figure>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Contract</th><th>Owner</th><th>Used by</th><th>Spec</th></tr></thead>
+    <tbody>
+      <tr><td>Chunk schema (ids, pages, headings, metadata)</td><td><code>ingestion</code></td><td><code>answer_engine</code>, <code>evaluation</code></td><td>§5.6</td></tr>
+      <tr><td><code>state/active_index.json</code> and index snapshots</td><td><code>ingestion</code></td><td><code>answer_engine</code></td><td>§5.7</td></tr>
+      <tr><td>HTTP API <code>/api/v1</code> and <code>answer_question()</code></td><td><code>answer_engine</code></td><td><code>chat_ui</code>, <code>evaluation</code></td><td>§6.9</td></tr>
+      <tr><td>Evaluator functions returning metric dicts</td><td><code>evaluation</code></td><td><code>experiments</code></td><td>§8–§9</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="ingestion">
+  <h2>3 · Ingestion flow</h2>
+  <p>A batch job (a Prefect flow). Docling finds the layout and RapidOCR reads the text; side-notes,
+  printed page markers and figures are kept as structure. Every change to the knowledge base stops for
+  human review before it goes live.</p>
+  <figure><svg viewBox="0 0 980 330" role="img" aria-label="Ingestion flow"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box " x="20" y="30" width="145" height="86"/><text class="t " x="92.5" y="69.5">PDF</text><text class="s" x="92.5" y="88.5">local or Tigris</text><rect class="box " x="183" y="30" width="145" height="86"/><text class="t " x="255.5" y="69.5">Page images</text><text class="s" x="255.5" y="88.5">1 JPEG per page</text><path class="ln" d="M165,73 L181,73" marker-end="url(#ah)"/><rect class="box " x="346" y="30" width="145" height="86"/><text class="t " x="418.5" y="60.0">OCR</text><text class="s" x="418.5" y="79.0">Docling layout</text><text class="s" x="418.5" y="98.0">+ RapidOCR</text><path class="ln" d="M328,73 L344,73" marker-end="url(#ah)"/><rect class="box " x="509" y="30" width="145" height="86"/><text class="t " x="581.5" y="60.0">Clean, structure</text><text class="s" x="581.5" y="79.0">side-notes, page</text><text class="s" x="581.5" y="98.0">markers, headings</text><path class="ln" d="M491,73 L507,73" marker-end="url(#ah)"/><rect class="box " x="672" y="30" width="145" height="86"/><text class="t " x="744.5" y="60.0">Figures</text><text class="s" x="744.5" y="79.0">crop, caption,</text><text class="s" x="744.5" y="98.0">Sonnet description</text><path class="ln" d="M654,73 L670,73" marker-end="url(#ah)"/><rect class="box " x="20" y="200" width="145" height="86"/><text class="t " x="92.5" y="239.5">Chunk</text><text class="s" x="92.5" y="258.5">section strategy</text><rect class="box " x="183" y="200" width="145" height="86"/><text class="t " x="255.5" y="239.5">Metadata</text><text class="s" x="255.5" y="258.5">Sonnet</text><path class="ln" d="M165,243 L181,243" marker-end="url(#ah)"/><rect class="box " x="346" y="200" width="145" height="86"/><text class="t " x="418.5" y="239.5">Embed</text><text class="s" x="418.5" y="258.5">Cohere</text><path class="ln" d="M328,243 L344,243" marker-end="url(#ah)"/><rect class="box " x="509" y="200" width="145" height="86"/><text class="t " x="581.5" y="239.5">Index + snapshot</text><text class="s" x="581.5" y="258.5">new version</text><path class="ln" d="M491,243 L507,243" marker-end="url(#ah)"/><rect class="box accent" x="672" y="200" width="145" height="86"/><text class="t accent" x="744.5" y="239.5">Human review</text><text class="s" x="744.5" y="258.5">approve / reject</text><path class="ln" d="M654,243 L670,243" marker-end="url(#ah)"/><rect class="box " x="835" y="200" width="145" height="86"/><text class="t " x="907.5" y="239.5">Activate</text><text class="s" x="907.5" y="258.5">active_index.json</text><path class="ln" d="M817,243 L833,243" marker-end="url(#ah)"/><path class="ln" d="M744.5,116 L744.5,158 L92.5,158 L92.5,198" marker-end="url(#ah)"/></svg><figcaption>Spec §5. Change detection for updates (page diff, then block diff) and the HTML change report <span class="tag">P1</span></figcaption></figure>
+</section>
+
+<section id="question">
+  <h2>4 · Question flow</h2>
+  <p>The input guardrail and the query rewrite start at the same time, so the guardrail adds almost no
+  delay. Every quote in the answer is checked against its chunk before the reply is sent; blocked,
+  off-topic and non-English questions get a fixed reply.</p>
+  <figure><svg viewBox="0 0 980 360" role="img" aria-label="Question flow"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box " x="20" y="70" width="130" height="70"/><text class="t " x="85.0" y="101.5">Question</text><text class="s" x="85.0" y="120.5">+ history</text><rect class="box accent" x="200" y="20" width="190" height="70"/><text class="t accent" x="295.0" y="51.5">Input guardrail</text><text class="s" x="295.0" y="70.5">rules + Haiku</text><rect class="box " x="200" y="120" width="190" height="70"/><text class="t " x="295.0" y="151.5">Query rewrite</text><text class="s" x="295.0" y="170.5">Haiku</text><path class="ln" d="M150,95 L198,55" marker-end="url(#ah)"/><path class="ln" d="M150,115 L198,155" marker-end="url(#ah)"/><rect class="box " x="440" y="75" width="140" height="65"/><text class="t " x="510.0" y="104.0">Embed</text><text class="s" x="510.0" y="123.0">Cohere</text><rect class="box " x="620" y="70" width="150" height="70"/><text class="t " x="695.0" y="101.5">Retrieve top 20</text><text class="s" x="695.0" y="120.5">local Chroma</text><rect class="box " x="810" y="70" width="150" height="70"/><text class="t " x="885.0" y="101.5">Rerank → 6</text><text class="s" x="885.0" y="120.5">Cohere</text><rect class="box " x="450" y="6" width="150" height="44"/><text class="t " x="525.0" y="34.0">Fixed reply</text><path class="ln" d="M390,40 L448,30" marker-end="url(#ah)"/><text class="l" x="418" y="26">block</text><path class="ln" d="M390,70 L438,100" marker-end="url(#ah)"/><text class="l" x="418" y="100">pass</text><path class="ln" d="M390,155 L438,115" marker-end="url(#ah)"/><path class="ln" d="M580,105 L618,105" marker-end="url(#ah)"/><path class="ln" d="M770,105 L808,105" marker-end="url(#ah)"/><rect class="box accent" x="810" y="230" width="150" height="80"/><text class="t accent" x="885.0" y="257.0">Generate</text><text class="s" x="885.0" y="276.0">Sonnet, with</text><text class="s" x="885.0" y="295.0">citations</text><rect class="box " x="600" y="230" width="170" height="80"/><text class="t " x="685.0" y="266.5">Verify citations</text><text class="s" x="685.0" y="285.5">quote is in chunk</text><rect class="box accent" x="390" y="230" width="170" height="80"/><text class="t accent" x="475.0" y="266.5">Output guardrail</text><text class="s" x="475.0" y="285.5">code + Haiku</text><rect class="box " x="170" y="230" width="180" height="80"/><text class="t " x="260.0" y="266.5">Response</text><text class="s" x="260.0" y="285.5">answer, chunks, pages</text><path class="ln" d="M885,140 L885,228" marker-end="url(#ah)"/><path class="ln" d="M808,270 L772,270" marker-end="url(#ah)"/><path class="ln" d="M598,270 L562,270" marker-end="url(#ah)"/><path class="ln" d="M388,270 L352,270" marker-end="url(#ah)"/><text class="l" x="490" y="345">Target p50 ≤ 6 s · guardrail runs in parallel with the rewrite</text></svg><figcaption>Spec §6. Reflection loop, memory condensation and confidence score <span class="tag">P1</span></figcaption></figure>
+</section>
+
+<section id="deployment">
+  <h2>5 · Deployment</h2>
+  <p>One always-on machine serves the API and the chat UI. In the first release, ingestion runs on the
+  developer machine and uploads an approved index snapshot to Tigris; the app downloads it when it is
+  activated.</p>
+  <figure><svg viewBox="0 0 980 420" role="img" aria-label="Deployment"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box " x="20" y="40" width="220" height="80"/><text class="t " x="130.0" y="76.5">Developer machine</text><text class="s" x="130.0" y="95.5">ragapp ingest · approve</text><rect class="box " x="20" y="280" width="220" height="80"/><text class="t " x="130.0" y="316.5">GitHub Actions</text><text class="s" x="130.0" y="335.5">lint · tests · smoke eval</text><rect class="grp" x="300" y="40" width="330" height="360"/><text class="g" x="312" y="62">Fly.io · region fra</text><rect class="box accent" x="325" y="80" width="280" height="110"/><text class="t accent" x="465.0" y="122.0">App ragapp-api</text><text class="s" x="465.0" y="141.0">1 machine, shared-cpu-2x, 1 GB</text><text class="s" x="465.0" y="160.0">uvicorn: API + chat UI</text><rect class="box " x="325" y="250" width="280" height="120"/><text class="t " x="465.0" y="297.0">Volume /data · 1 GB</text><text class="s" x="465.0" y="316.0">app.db (sessions, metrics)</text><text class="s" x="465.0" y="335.0">chroma/&lt;index_version&gt;/</text><path class="ln" d="M465,190 L465,248" marker-end="url(#ah)"/><rect class="box " x="720" y="80" width="245" height="200"/><text class="t " x="842.5" y="138.5">Tigris bucket</text><text class="s" x="842.5" y="157.5">raw/  ·  parsed/</text><text class="s" x="842.5" y="176.5">indexes/&lt;version&gt;.tar.zst</text><text class="s" x="842.5" y="195.5">state/active_index.json</text><text class="s" x="842.5" y="214.5">state/ingestion.db</text><text class="s" x="842.5" y="233.5">reports/</text><path class="ln" d="M130,40 L130,14 L842,14 L842,78" marker-end="url(#ah)"/><text class="l" x="480" y="32">upload snapshot</text><path class="ln" d="M718,160 L607,160" marker-end="url(#ah)"/><text class="l" x="675" y="182">download on</text><text class="l" x="675" y="198">activation</text><path class="ln" d="M240,320 L285,320 L285,135 L323,135" marker-end="url(#ah)"/><text class="l" x="262" y="310">fly deploy</text></svg><figcaption>Spec §11. Ingestion and evaluation on one-off Fly machines, and the Tigris upload webhook <span class="tag">P1</span></figcaption></figure>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Store</th><th>Where</th><th>Holds</th><th>Spec</th></tr></thead>
+    <tbody>
+      <tr><td>Tigris bucket</td><td>Fly.io object storage</td><td>Source PDF, parsed pages and figures, index snapshots, active-index pointer, job databases</td><td>§5.12, §11.1</td></tr>
+      <tr><td><code>/data</code> volume</td><td>The API machine</td><td><code>app.db</code> (sessions, request metrics), unpacked index snapshot</td><td>§11.2</td></tr>
+      <tr><td><code>ingestion.db</code></td><td>Synced via Tigris</td><td>Runs, stage metrics, page and block state</td><td>§5.11</td></tr>
+      <tr><td><code>experiments.db</code></td><td>Developer machine</td><td>Experiment runs and per-question scores</td><td>§9.1</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>Generated from the design spec v1.1 · 2026-12-13. The Markdown version with the same diagrams is <code>docs/architecture.md</code>.</footer>
+</main>
+</body>
+</html>

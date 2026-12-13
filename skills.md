@@ -21,6 +21,8 @@ corrected by hand.
 - **AI output:** files, functions or sections produced
 - **Validation:** tests, eval scores, manual review
 - **Corrections / decisions:** what was changed, rejected or decided by hand
+- **Decisions:** each decision made in the chat: what was decided, alternatives, reason,
+  who decided
 ```
 
 ---
@@ -152,7 +154,7 @@ corrected by hand.
 - **Corrections / decisions:** the theme borrows colours and typography only, with no logo or
   wording that suggests an official Munich Re product.
 
-### 10. Architecture document added to the plan — 2026-12-13
+### 11. Architecture document added to the plan — 2026-12-13
 
 - **Goal:** give reviewers a visual overview of the system.
 - **Tools / models:** Claude Code (Opus 5.5)
@@ -165,7 +167,7 @@ corrected by hand.
 - **Corrections / decisions:** the author chose a separate architecture document over adding it
   to the locked spec.
 
-### 11. T1 — project scaffold, settings and CLI — 2026-12-13
+### 12. T1 — project scaffold, settings and CLI — 2026-12-13
 
 - **Goal:** a working uv project with the flat `src/` packages, settings loader and `ragapp` CLI.
 - **Tools / models:** Claude Code (Opus 5.5)
@@ -180,7 +182,7 @@ corrected by hand.
   spec; reverted, and `docs/`, `tasks/`, `eval/` and Markdown excluded from ruff. `ask`/`serve`
   commands deferred to the tasks that implement them instead of adding empty stubs.
 
-### 12. T2 — OCR spike with a minimal Docling install — 2026-12-13
+### 13. T2 — OCR spike with a minimal Docling install — 2026-12-13
 
 - **Goal:** check Docling + RapidOCR on the hardest pages before building ingestion on it.
 - **Tools / models:** Claude Code (Opus 5.5); Docling (`docling-slim` 2.158.0), RapidOCR (ONNX).
@@ -195,7 +197,7 @@ corrected by hand.
   box-border characters, caption casing, unreliable TOC numbers), assigned to T6. Scale 2.0
   dropped (no gain). T3 ran in parallel in a separate worktree.
 
-### 13. T3 — walking-skeleton deploy to Fly — 2026-12-13
+### 14. T3 — walking-skeleton deploy to Fly — 2026-12-13
 
 - **Goal:** get the public URL live early with a minimal API.
 - **Tools / models:** Claude Code (Opus 5.5) — run as a parallel sub-agent in its own git
@@ -211,3 +213,30 @@ corrected by hand.
   volume at `/data` is root-owned and must be made writable for the app user before `app.db`
   moves there (added to T16). Placeholder page used the fallback palette because the
   `CLAUDE.md` visual-style edit was not yet committed.
+
+### 15. Decision logging rule — 2026-12-13
+
+- **Goal:** record every decision made while working with Claude Code, including chat-only ones.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "log all decisions made during the chat with claude code"
+- **AI output:** decision-logging rule in `CLAUDE.md`; a **Decisions** field in the entry
+  template above.
+- **Validation:** manual review by the author.
+- **Decisions:** keep decisions inside `skills.md` entries rather than in a separate file, so
+  each decision sits next to the work it shaped (decided by Claude; the author can change this).
+
+### 14. T19 — architecture overview (Markdown + HTML) — 2026-12-13
+
+- **Goal:** a visual, reviewer-friendly overview of how the system fits together.
+- **Tools / models:** Claude Code (Opus 5.5); headless Chrome for screenshots and width checks.
+- **Key prompts:** "add a note to create html version of the architecture along with high level
+  flow diagrams so that it's visually easy to interpret"; "go ahead with t19 and phase 2".
+- **AI output:** `docs/architecture.md` (5 Mermaid diagrams: context, modules, ingestion flow,
+  question flow, deployment; contract and storage tables) and `docs/architecture.html`
+  (same content, inline SVG, Munich Re-style palette from `CLAUDE.md`, light/dark); spec v1.1
+  links both.
+- **Validation:** screenshots in dark and light mode reviewed; first render had overlapping
+  labels, a misleading "block" arrow into Embed and an arrow cutting through the Fly box —
+  fixed and re-checked; measured no horizontal page scroll at 360 px (iframe test).
+- **Corrections / decisions:** diagrams generated once by a throwaway script; future edits go
+  to the HTML directly. Diagrams describe P0, with later parts marked P1.

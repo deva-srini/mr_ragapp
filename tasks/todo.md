@@ -60,9 +60,9 @@ Content:
 
 Follows the `CLAUDE.md` writing rules. It's written from the spec now and updated at Checkpoint D to match what was actually built.
 **Acceptance criteria:**
-- [ ] Both files exist with the 5 views. Every diagram matches the spec (module names, flow steps, storage paths).
-- [ ] The HTML opens offline in a browser, is readable in light and dark mode, and has no horizontal scroll at 360 px.
-- [ ] Spec bumped to v1.1 with a link to both files (§2) and a change-history row.
+- [x] Both files exist with the 5 views. Every diagram matches the spec (module names, flow steps, storage paths).
+- [x] The HTML opens offline in a browser, is readable in light and dark mode, and has no horizontal scroll at 360 px.
+- [x] Spec bumped to v1.1 with a link to both files (§2) and a change-history row.
 **Verification:** Open `docs/architecture.html` in a browser (desktop and narrow width) · check the Markdown on GitHub
 **Dependencies:** T3 (deployment view reflects the real Fly setup)
 **Files:** `docs/architecture.md`, `docs/architecture.html`, `docs/spec/SPEC.md`, `skills.md`
@@ -71,6 +71,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 ### Checkpoint A
 - [ ] Tests, lint and types pass. The public URL is live.
 - [ ] Architecture document (T19) reviewed by the author.
+- [x] OCR spike reviewed by the author.
 - [ ] Spike result reviewed with the author. T5/T6 adjusted if needed.
 
 ---

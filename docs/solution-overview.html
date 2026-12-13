@@ -120,6 +120,7 @@ footer { margin-top: 72px; border-top: 1px solid var(--rule); padding-top: 18px;
   <h2>Contents</h2>
   <ol>
     <li><a href="#overview">Overview</a></li>
+    <li><a href="#run">Running it from the command line</a></li>
     <li><a href="#design">System design</a></li>
     <li><a href="#flows">Flow diagrams</a></li>
     <li><a href="#ocr">OCR and pre-processing</a></li>
@@ -152,7 +153,7 @@ footer { margin-top: 72px; border-top: 1px solid var(--rule); padding-top: 18px;
 <section id="overview">
 <h2>1 · Overview</h2>
 <h3>The problem</h3>
-<p>The book exists only as a 123-page PDF of scanned images: no text layer, browser print headers on
+<p>The book exists as a 123-page PDF of scanned images: no text layer, browser print headers on
 every page, margin notes, printed page labels and 80 figures. Readers want to ask it questions in plain
 English and trust the answer. That means each answer has to stay inside the book, show the evidence and
 say where it is, and say so when the book does not cover something.</p>
@@ -204,8 +205,71 @@ say where it is, and say so when the book does not cover something.</p>
 </section>
 
 <!-- ============================================================== 2 -->
+<section id="run">
+<h2>2 · Running it from the command line</h2>
+<p>Everything runs from one command-line tool, <code>ragapp</code> (<code>src/core/cli.py</code>, Typer), plus one Python function,
+<code>answer_engine.answer_question(question)</code>. Every command takes <code>--help</code>. Commands that call Claude or Cohere read
+their keys from <code>.env</code>.</p>
+
+<h3>Set up</h3>
+<pre><code>git clone https://github.com/deva-srini/mr_ragapp.git &amp;&amp; cd mr_ragapp
+uv sync --all-extras          # Python 3.12 env; the ingest extra adds Docling + PyTorch (CPU on Linux)
+cp .env.example .env          # then fill in ANTHROPIC_API_KEY and COHERE_API_KEY
+uv run ragapp config show     # resolved settings, secrets masked</code></pre>
+
+<h3>Build and approve the knowledge index</h3>
+<p>A new index never goes live on its own: a run stops at <code>awaiting_review</code> until a person approves it.</p>
+<pre><code>uv run ragapp ingest docs                                   # registered documents and their live index
+uv run ragapp ingest run principles_of_public_health        # OCR → clean → figures → chunks → embeddings → staged index
+uv run ragapp ingest runs                                   # recent runs, status, index version, chunk count
+#   review data/bucket/parsed/principles_of_public_health/&lt;doc_version&gt;/document.md
+#   and try the staged index: uv run ragapp search "…" --index-version &lt;version&gt;
+uv run ragapp ingest approve &lt;run_id&gt;                        # make the staged index live
+uv run ragapp ingest reject &lt;run_id&gt; --reason "…"            # or discard it
+uv run ragapp ingest activate principles_of_public_health --index-version &lt;older version&gt;   # rollback</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><code>ingest run &lt;doc_id&gt;</code></td><td>Runs the document's workflow from its profile in <code>config/documents/</code>. Options: <code>--source</code> (a different PDF), <code>--force-ocr</code> (redo OCR; otherwise OCR'd pages are reused), <code>--no-review</code> (approve straight away; local development only, refused in production). Model results are cached, so a re-run with nothing changed takes seconds.</td></tr>
+<tr><td><code>ingest approve &lt;run_id&gt;</code></td><td>Points the document's live index at the run's snapshot. The deployed app picks it up within about a minute when run against the production bucket (<code>STORAGE_BACKEND=tigris</code>).</td></tr>
+<tr><td><code>ingest reject &lt;run_id&gt; --reason</code></td><td>Deletes the staged snapshot and records why.</td></tr>
+<tr><td><code>ingest activate &lt;doc_id&gt; --index-version</code></td><td>Rollback to a version that was approved before; an index that was never approved can't be activated this way.</td></tr>
+<tr><td><code>ingest runs</code> / <code>ingest docs</code></td><td>Run history, and each document's live index.</td></tr>
+</tbody></table></div>
+
+<h3>Ask questions</h3>
+<pre><code>uv run ragapp ask "How does the book describe the importance of pure air?"
+uv run ragapp ask --acceptance                 # AQ1–AQ3: answers with verified quotes, pages and timings
+uv run ragapp search "window tent" --k 8       # what retrieval finds, after reranking (debugging)
+uv run ragapp serve                            # API + chat UI at http://127.0.0.1:8000</code></pre>
+<pre><code>from answer_engine import answer_question
+answer_question("What are the main ways to fight disease germs according to the book?").model_dump()
+# → {"question": …, "answer": …, "supporting_chunks": [{"chunk_id": …, "page": …, "quote": …}, …], …}</code></pre>
+<p><code>ask</code> and <code>search</code> take <code>--index-version</code> to use a staged (not yet approved) index. <code>serve</code> takes
+<code>--host</code>, <code>--port</code> and <code>--reload</code>.</p>
+
+<h3>Evaluate and experiment</h3>
+<pre><code>uv run ragapp eval golden --suite smoke        # 17 turns: code checks + Opus judge; exits 1 if the gate fails
+uv run ragapp eval golden --suite acceptance   # C01–C03 only
+uv run ragapp eval golden --suite full --no-judge   # all 20 conversations, code checks only
+uv run ragapp exp run E2                       # chunking × search grid (cached; minutes)
+uv run ragapp exp compare E2                   # applies the pre-registered decision rule
+uv run pytest -q &amp;&amp; uv run ruff check . &amp;&amp; uv run pyright   # tests, lint, types (no paid APIs)</code></pre>
+<p>Evaluation reports go to <code>reports/eval/</code>, results to <code>data/evaluation.db</code> and <code>experiments/experiments.db</code>.</p>
+
+<h3>Publish and deploy</h3>
+<pre><code>set -a; . ./.env; set +a                                     # Tigris credentials for the production bucket
+uv run python scripts/publish_index.py &lt;index_version&gt;        # upload a verified snapshot + page/figure images
+STORAGE_BACKEND=tigris uv run ragapp ingest approve &lt;run_id&gt;  # or: ingest activate … (moves the live pointer)
+fly deploy . -c deploy/fly.api.toml --dockerfile Dockerfile --remote-only   # code changes only</code></pre>
+<p>Code changes reach production through GitHub Actions: a push to <code>main</code> runs the checks and the smoke evaluation, and a person
+starts the deploy (<a href="#ci-gates">evaluation gates</a>). Knowledge changes need no deploy: approving a run moves the pointer. Details:
+<a href="deploy.md"><code>docs/deploy.md</code></a>.</p>
+</section>
+
+<!-- ============================================================== 3 -->
 <section id="design">
-<h2>2 · System design</h2>
+<h2>3 · System design</h2>
 <p>One codebase with a flat <code>src/</code> layout: one Python package per module. The API only
 <em>reads</em> indexes and ingestion only <em>writes</em> them, which is the safe way to use embedded
 Chroma: there is never more than one writer.</p>
@@ -247,9 +311,9 @@ Chroma: there is never more than one writer.</p>
 </ul>
 </section>
 
-<!-- ============================================================== 3 -->
+<!-- ============================================================== 4 -->
 <section id="flows">
-<h2>3 · Flow diagrams</h2>
+<h2>4 · Flow diagrams</h2>
 <h3 id="flow-ingest">a · Ingestion</h3>
 <figure><div class="svg-wrap"><svg viewBox="0 0 1000 420" role="img" aria-label="Ingestion flow" xmlns="http://www.w3.org/2000/svg"><defs><marker id="i-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="i-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="band" x="10" y="10" width="980" height="34"/><text class="s" x="500" y="32">Document profile (YAML) + optional subclass drive steps 1–6; the pipeline code stays generic</text><rect class="box" x="10" y="70" width="168" height="90" rx="2"/><text class="t" x="94.0" y="103.5">1 · Page images</text><text class="s" x="94.0" y="120.5">123 embedded JPEGs,</text><text class="s" x="94.0" y="137.5">≈120 DPI, no text</text><rect class="box" x="213" y="70" width="168" height="90" rx="2"/><text class="t" x="297.0" y="103.5">2 · OCR</text><text class="s" x="297.0" y="120.5">Docling layout model</text><text class="s" x="297.0" y="137.5">+ RapidOCR (ONNX)</text><polyline class="ln" points="178,115 213,115" marker-end="url(#i-a)"/><rect class="box" x="416" y="70" width="168" height="90" rx="2"/><text class="t" x="500.0" y="103.5">3 · Clean</text><text class="s" x="500.0" y="120.5">clutter, [n] labels,</text><text class="s" x="500.0" y="137.5">hyphens, run-ons</text><polyline class="ln" points="381,115 416,115" marker-end="url(#i-a)"/><rect class="box" x="619" y="70" width="168" height="90" rx="2"/><text class="t" x="703.0" y="103.5">4 · Structure</text><text class="s" x="703.0" y="120.5">parts, 33 chapters,</text><text class="s" x="703.0" y="137.5">appendix, side-notes</text><polyline class="ln" points="584,115 619,115" marker-end="url(#i-a)"/><rect class="box" x="822" y="70" width="168" height="90" rx="2"/><text class="t" x="906.0" y="103.5">5 · Figures</text><text class="s" x="906.0" y="120.5">pair, link, Sonnet</text><text class="s" x="906.0" y="137.5">description</text><polyline class="ln" points="787,115 822,115" marker-end="url(#i-a)"/><rect class="box" x="822" y="230" width="168" height="90" rx="2"/><text class="t" x="906.0" y="263.5">6 · Chunk</text><text class="s" x="906.0" y="280.5">514 children, 56 parents,</text><text class="s" x="906.0" y="297.5">80 figure chunks</text><rect class="box" x="619" y="230" width="168" height="90" rx="2"/><text class="t" x="703.0" y="263.5">7 · Metadata</text><text class="s" x="703.0" y="280.5">Sonnet summary, keywords,</text><text class="s" x="703.0" y="297.5">questions (parents)</text><polyline class="ln" points="822,275 787,275" marker-end="url(#i-a)"/><rect class="box" x="416" y="230" width="168" height="90" rx="2"/><text class="t" x="500.0" y="263.5">8 · Embed</text><text class="s" x="500.0" y="280.5">Cohere embed-v4.0</text><text class="s" x="500.0" y="297.5">(cached by text)</text><polyline class="ln" points="619,275 584,275" marker-end="url(#i-a)"/><rect class="box" x="213" y="230" width="168" height="90" rx="2"/><text class="t" x="297.0" y="263.5">9 · Index</text><text class="s" x="297.0" y="280.5">local Chroma folder</text><text class="s" x="297.0" y="297.5">+ .tar.gz snapshot</text><polyline class="ln" points="416,275 381,275" marker-end="url(#i-a)"/><rect class="box accent" x="10" y="230" width="168" height="90" rx="2"/><text class="t accent" x="94.0" y="263.5">10 · Review gate</text><text class="s" x="94.0" y="280.5">awaiting_review →</text><text class="s" x="94.0" y="297.5">a person approves</text><polyline class="ln" points="213,275 178,275" marker-end="url(#i-a)"/><polyline class="ln" points="906.0,160 906.0,230" marker-end="url(#i-a)"/><text class="l" x="500" y="360" style="text-anchor:middle">Outputs: document.json and document.md (for review) · chunks/hierarchical.jsonl · indexes/&lt;index_version&gt;.tar.gz + manifest</text><text class="l" x="500" y="385" style="text-anchor:middle">Run metrics per stage in ingestion.db; a run that changes nothing needs no review; nothing goes live without approval</text></svg></div>
 <figcaption>One Prefect flow per document (<code>ingest-&lt;doc_id&gt;</code>). Every paid step (figure descriptions, metadata, embeddings) is cached by content hash, so a re-run with unchanged text costs nothing.</figcaption></figure>
@@ -284,9 +348,9 @@ On <code>main</code>, <a href="../.github/workflows/deploy.yml"><code>deploy.yml
 <p>The run exits non-zero on any gated failure, which stops the workflow before the deploy job.</p>
 </section>
 
-<!-- ============================================================== 4 -->
+<!-- ============================================================== 5 -->
 <section id="ocr">
-<h2>4 · OCR method and pre-processing</h2>
+<h2>5 · OCR method and pre-processing</h2>
 <p><strong>What the PDF really is.</strong> The PDF has 123 pages, and each page is one embedded JPEG
 (991 × 1403 px, about 120 DPI). None of them has a text layer. Each page is a browser print-out of the book's
 Project Gutenberg web edition, so it carries a print header (date, time, title) and a footer
@@ -357,9 +421,9 @@ runs through the generic pipeline with a minimal profile. When the refactor to t
 book's output stayed byte-identical.</p>
 </section>
 
-<!-- ============================================================== 5 -->
+<!-- ============================================================== 6 -->
 <section id="chunking">
-<h2>5 · Chunking and embedding strategy</h2>
+<h2>6 · Chunking and embedding strategy</h2>
 <p><strong>Hierarchical ("small-to-big") chunks.</strong> Small chunks match a question precisely; whole
 sections give the model the context around the match. The live index uses both:</p>
 <ul>
@@ -397,12 +461,12 @@ Sonnet writes a summary, keywords and likely questions for each parent.</p>
   <li><strong>Snapshots</strong>: the index folder is packed as <code>.tar.gz</code> with a sha256 manifest (a few MB). The API downloads it, verifies it, and swaps it in atomically; in-flight requests finish on the old one.</li>
   <li><strong>Human approval</strong>: every run that changes the index stops in <code>awaiting_review</code>. <code>ragapp ingest approve &lt;run_id&gt;</code> moves the document's pointer. <code>--no-review</code> is refused in production, and <code>ingest activate</code> (rollback) only accepts versions that were approved before.</li>
 </ul>
-<p>Why this configuration: experiment E2 (<a href="#experiments">section 9</a>) compared 6 chunking strategies × 6 search types × 2 pool sizes.</p>
+<p>Why this configuration: experiment E2 (<a href="#experiments">section 10</a>) compared 6 chunking strategies × 6 search types × 2 pool sizes.</p>
 </section>
 
-<!-- ============================================================== 6 -->
+<!-- ============================================================== 7 -->
 <section id="retrieval">
-<h2>6 · Retrieval and LLM prompt construction</h2>
+<h2>7 · Retrieval and LLM prompt construction</h2>
 
 <h3>Query rewrite and sub-queries</h3>
 <p>Haiku 4.5 (<code>prompts/rewrite.v1.md</code>) gets the latest message, the last 4 turns and returns a typed
@@ -475,9 +539,9 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 7 -->
+<!-- ============================================================== 8 -->
 <section id="techniques">
-<h2>7 · Techniques used</h2>
+<h2>8 · Techniques used</h2>
 <div class="table-wrap"><table>
 <thead><tr><th>Technique</th><th>Why</th></tr></thead>
 <tbody>
@@ -501,9 +565,9 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 8 -->
+<!-- ============================================================== 9 -->
 <section id="stack">
-<h2>8 · Frameworks, models and services</h2>
+<h2>9 · Frameworks, models and services</h2>
 <p class="muted">Versions are the ones locked in <code>uv.lock</code>, pinned in <code>pyproject.toml</code> or set in <code>config/default.yaml</code>.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Name</th><th>Version / id</th><th>Role</th></tr></thead>
@@ -535,9 +599,9 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 9 -->
+<!-- ============================================================== 10 -->
 <section id="experiments">
-<h2>9 · Experiments and data-driven decisions</h2>
+<h2>10 · Experiments and data-driven decisions</h2>
 <p>Every measured check and decision is logged in <a href="experiments/README.md">docs/experiments/README.md</a>.
 Raw runs are kept in <code>experiments/experiments.db</code> (local). For the experiments themselves, the hypothesis, metrics and
 decision rule are written and committed before the run (spec §9.2).</p>
@@ -601,17 +665,16 @@ simplest option.</p>
   <li>The reranker matters more than the search type.</li>
 </ul>
 <div class="note">
-<p><strong>Override of the rule, stated openly.</strong> Under the pre-registered rule, the previous configuration (<code>section</code> + vector,
-pool 20) tied with the leader and won as the simpler option. The leader was put live instead (spec v2.5, D-23), for its
-higher measured recall at about 17% more tokens. The rule's result is kept unchanged in the write-up.</p>
-<p>The differences are <strong>within statistical noise</strong> with 57 turns, so the override is a judgement call, not a measured win.
-The golden set has since been reviewed and accepted (2026-12-14); re-running E2 on it takes minutes because every embedding and rerank score is cached.</p>
+<p>The live configuration (hierarchical chunks, weighted hybrid 0.7, pool 20) has the highest measured quote recall, at about 17% more
+tokens than <code>section</code> + vector. With 57 turns the differences are <strong>within statistical noise</strong>; the pre-registered rule's
+own result (the simpler <code>section</code> + vector setup) is kept unchanged in the write-up. Re-running the grid on the reviewed golden set
+(C16) gave identical results.</p>
 </div>
 </section>
 
-<!-- ============================================================== 10 -->
+<!-- ============================================================== 11 -->
 <section id="evaluation">
-<h2>10 · Evaluation and quality</h2>
+<h2>11 · Evaluation and quality</h2>
 
 <h3>Golden dataset</h3>
 <p><a href="../eval/golden/golden.v1.yaml"><code>eval/golden/golden.v1.yaml</code></a> has 20 multi-turn conversations with 70 turns in all
@@ -632,9 +695,6 @@ claims; follow-ups also carry a hand-written <code>standalone_query</code> for r
 <tr><td>Tonality ("one sentence", "like I'm eight")</td><td>C01, C03, C09, C10, C20</td></tr>
 </tbody></table></div>
 <p>Turns by expected outcome: answer 56 · answer with caveat 1 · decline 4 · block injection 4 · block toxic 2 · help 1 · redirect off-topic 1 · English only 1.</p>
-<div class="note"><p><strong>How it was made and reviewed.</strong> Claude drafted the set from a throwaway OCR pass and matched every evidence quote to its page
-automatically (fuzzy ratio ≥ 0.90). The product owner then reviewed and accepted it on 2026-12-14.</p></div>
-
 <h3>Smoke evaluation</h3>
 <p><code>ragapp eval golden --suite smoke</code> runs C01, C02, C03, C13 and C15 (17 turns) through the full pipeline with history. It runs on every
 push to <code>main</code>, and a failure blocks the deploy (jobs and pass criteria: <a href="#ci-gates">Evaluation gates in GitHub Actions</a>).</p>
@@ -725,9 +785,9 @@ the separate points it makes."</p>
 </ul>
 </section>
 
-<!-- ============================================================== 11 -->
+<!-- ============================================================== 12 -->
 <section id="acceptance">
-<h2>11 · Acceptance questions</h2>
+<h2>12 · Acceptance questions</h2>
 <p>Generated with <code>ragapp ask --acceptance</code> on the live index
 <code>principles_of_public_health--hierarchical-20261213131746-6eadad</code> on 2026-12-13. Every chunk id was checked against that index.
 Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptance_answers.json</code></a>. Quotes are word for word from the book
@@ -745,7 +805,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 <tr><td><code>p051_encouragement-of-disease-by-uncleanly-habits_01_P</code></td><td class="num">51</td><td class="num">75</td><td>"Everything taken from a sickroom should be boiled before it is used again."</td></tr>
 <tr><td><code>p060_transmission-of-disease-through-the-air_01_P</code></td><td class="num">60</td><td class="num">90</td><td>"Everyone, whether sick or well, ought to hold a handkerchief before the mouth when sneezing or coughing."</td></tr>
 </tbody></table></div>
-<p class="muted">Printed page "2" on the first row is a known OCR issue: a missed <code>[3]</code> label (see <a href="#limitations">section 14</a>). The PDF page is correct.</p>
+<p class="muted">Printed page "2" on the first row is a known OCR issue: a missed <code>[3]</code> label (see <a href="#limitations">section 15</a>). The PDF page is correct.</p>
 </div>
 
 <div class="aq">
@@ -769,7 +829,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 <h3>AQ3 · Why are preventing germs from entering the body and maintaining a clean environment together more effective than either alone?</h3>
 <p class="muted">Full question: "Based on the principles described in the book, explain why preventing germs from entering the body and maintaining a clean environment together are more effective than either measure alone in reducing disease."</p>
 <div class="answer"><p>The book never directly compares the two measures, but it describes how they work together. It says there are three ways to fight germs: keep the body so strong that germs cannot live in it, keep germs out of the body, and stop germs piling up in the world by killing as many as possible. Germs that cause disease come only from a person or animal sick with that disease, so killing the germs that come from the sick means no one else can catch it. Keeping germs out of the body is also practical: people spread germs through the air by coughing, sneezing and spitting, so holding a handkerchief to the mouth and never spitting on floors or sidewalks keeps germs out of the air and out of other people's lungs. A clean environment matters because dirt, damp and darkness give germs a place to grow. A fly carrying germs landing in a dirty yard plants them in a favorable spot, but in a clean, sunny yard they will not even get a start. Dirt itself does not cause disease, but it is an indirect cause. So clean surroundings reduce the germs around us, and careful habits stop the ones that remain from reaching our bodies.</p></div>
-<p class="muted">Confidence 0.76 (high) · uncertainty: "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from the separate points it makes." · judge: <strong>below the thresholds</strong>, reported but not gated (see <a href="#evaluation">section 10</a>)</p>
+<p class="muted">Confidence 0.76 (high) · uncertainty: "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from the separate points it makes." · judge: <strong>below the thresholds</strong>, reported but not gated (see <a href="#evaluation">section 11</a>)</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Chunk id</th><th class="num">Page</th><th class="num">Printed</th><th>Quote</th></tr></thead>
 <tbody>
@@ -808,9 +868,9 @@ or removed; extra keys are added beside them. A shortened sample from <code>outp
 }</code></pre>
 </section>
 
-<!-- ============================================================== 12 -->
+<!-- ============================================================== 13 -->
 <section id="tracing">
-<h2>12 · Tracking, monitoring and traceability</h2>
+<h2>13 · Tracking, monitoring and traceability</h2>
 <p>The goal is to link every answer to the context it was retrieved from, the prompt and model that wrote it, and the index and code that served it.
 Most of the identifiers are already recorded; the single linked view is not built yet.</p>
 <div class="table-wrap"><table>
@@ -837,9 +897,9 @@ and prompt file names give the model ids and prompt versions for that release. W
 the Langfuse step.</p>
 </section>
 
-<!-- ============================================================== 13 -->
+<!-- ============================================================== 14 -->
 <section id="ai-dev">
-<h2>13 · How AI-assisted development was used</h2>
+<h2>14 · How AI-assisted development was used</h2>
 <p>The whole project was built with AI assistance and logged as it happened in <a href="../skills.md"><code>skills.md</code></a>: 41 numbered entries,
 each recording the goal, the tools, the key prompts, what was generated, how it was validated, and what was corrected or decided.</p>
 
@@ -922,9 +982,9 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 14 -->
+<!-- ============================================================== 15 -->
 <section id="limitations">
-<h2>14 · Assumptions, limitations and known failure cases</h2>
+<h2>15 · Assumptions, limitations and known failure cases</h2>
 <h3>Assumptions</h3>
 <ul>
   <li><strong>English only;</strong> readers can't upload documents. The knowledge base is this one book, but ingestion is generic: a new document needs a profile and gets its own workflow and index.</li>
@@ -955,9 +1015,9 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 </tbody></table></div>
 </section>
 
-<!-- ============================================================== 15 -->
+<!-- ============================================================== 16 -->
 <section id="future">
-<h2>15 · Future enhancements</h2>
+<h2>16 · Future enhancements</h2>
 <h3>Next steps from the logs</h3>
 <ol>
   <li><strong>Improve AQ3</strong> (currently a documented limitation, reported but not gated, C15). Options:

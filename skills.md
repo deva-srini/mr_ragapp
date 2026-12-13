@@ -848,3 +848,22 @@ corrected by hand.
   early entries only say "Claude Code (Opus 5.5)". The hierarchical example's question path
   (c09 matched for "Why should I sleep with my windows open?") is illustrative, not a logged
   retrieval. Golden and threshold files no longer call the set a draft.
+
+### 47. Solution overview: command-line section; requirements file removed — 2026-12-14
+
+- **Goal:** apply the second round of feedback on `docs/solution-overview.html` and remove the
+  requirements file from the repository.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "remove the raw/…docx from git cloud. commit the deletion. Also remove the
+  'override of the rule stated openly' and 'how it was made and reviewed' in the html file … remove
+  the 'only' word … have one section to state all run commands and explain … run and approve
+  commands in one section".
+- **AI output:** new section 2 "Running it from the command line" (set up; build, review, approve,
+  reject, roll back; ask, search, serve and `answer_question()`; evaluate and experiment; publish
+  and deploy) with what each command does and its options; the two notes removed (the E2 note
+  rewritten neutrally); "only" removed; sections renumbered; the requirements `.docx` deleted.
+- **Validation:** HTML parses, tags balance, every in-page anchor resolves; commands and options
+  taken from `ragapp … --help`.
+- **Corrections / decisions:** the deletion removes the file from the current tree on GitHub;
+  it remains in earlier commits unless the history is rewritten (a force push), which was not
+  done without a separate decision.

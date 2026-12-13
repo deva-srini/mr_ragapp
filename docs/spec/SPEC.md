@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 1.1
+Version: 1.2
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -258,7 +258,7 @@ Every strategy respects chapter boundaries and never splits a sentence. All are 
 |---|---|---|
 | `fixed` | Fixed size | 400 tokens, 60 overlap, ignores structure (baseline) |
 | `paragraph` | Paragraph | One per paragraph + its sidenote; paragraphs < 80 tokens merged with the next in the same section |
-| `section` | Structure-aware | Docling `HybridChunker`: follows headings, ≤ 512 tokens, splits on paragraph boundaries, heading path prefixed |
+| `section` | Structure-aware | Follows the cleaned book's sections (chapter, appendix section), ≤ 512 tokens, splits only between paragraphs (a paragraph longer than that splits at sentence ends), heading path prefixed, side-notes included. Implemented over the cleaned blocks rather than Docling's `HybridChunker`, because cleaning (side-notes, page markers, page-break merges) happens after Docling |
 | `hierarchical` | Parent–child ("small-to-big") | **Children** ≈ 150 tokens (paragraph or sentence group) are embedded and searched; each points to a **parent** = its section (≤ 1,500 tokens). Retrieval matches children, then sends the parents (de-duplicated) to the LLM. Precise matching with full context |
 | `semantic` | Semantic breakpoints | Split into sentences, embed each (Cohere), cut where cosine distance between neighbouring sentence windows (3 sentences) is above the 90th percentile; min 100 / max 512 tokens; never crosses a section heading |
 | `section_ctx` | Contextual | `section` + 1–2 sentence context header by Sonnet ("This chunk is from Chapter XIII, Care of the Eye and Ear, and explains…") prepended before embedding |
@@ -1041,3 +1041,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 0.5 | 2026-12-13 | Experiment tracking in SQLite with own metrics and paired bootstrap, no library; `standalone_query` on golden follow-ups |
 | 1.0 | 2026-12-13 | Locked. All decisions approved with defaults; smoke suite moved to P0; reviewer-facing wording (core requirements, acceptance questions); versioning header and change history |
 | 1.1 | 2026-12-13 | Link to the architecture overview (`docs/architecture.md`, `docs/architecture.html`) from §2 and the project tree |
+| 1.2 | 2026-12-13 | `section` chunking implemented over the cleaned blocks instead of Docling's `HybridChunker` (cleaning happens after Docling) |

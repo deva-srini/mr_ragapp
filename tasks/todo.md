@@ -69,10 +69,10 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 **Scope:** S
 
 ### Checkpoint A
-- [ ] Tests, lint and types pass. The public URL is live.
+- [x] Tests, lint and types pass. The public URL is live.
 - [ ] Architecture document (T19) reviewed by the author.
 - [x] OCR spike reviewed by the author.
-- [ ] Spike result reviewed with the author. T5/T6 adjusted if needed.
+- [x] Spike result reviewed with the author. T5/T6 adjusted if needed.
 
 ---
 
@@ -205,9 +205,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Citation verifier: the chunk id must be among the retrieved chunks, and the quote must appear in that chunk. One retry, then a fallback answer.
 - `answer_question()` returns the core response shape. `ragapp ask` and `ragapp ask --acceptance`.
 **Acceptance criteria:**
-- [ ] `answer_question(AQ1)` returns `{question, answer, supporting_chunks:[{chunk_id, page, printed_page, quote}]}`, with every quote verified.
-- [ ] "What does the book say about COVID-19?" returns `answerable=false` and no citations.
-- [ ] The verifier drops invented chunk ids and quotes (unit tests with `FunctionModel`).
+- [x] `answer_question(AQ1)` returns `{question, answer, supporting_chunks:[{chunk_id, page, printed_page, quote}]}`, with every quote verified.
+- [x] "What does the book say about COVID-19?" returns `answerable=false` and no citations.
+- [x] The verifier drops invented chunk ids and quotes (unit tests with `FunctionModel`). *(scripted fake model instead of Pydantic AI's `FunctionModel`; the project uses the Anthropic SDK)*
 **Verification:** `uv run pytest -q tests/unit/answer_engine/test_generate.py` · `uv run ragapp ask --acceptance`
 **Dependencies:** T10
 **Files:** `src/answer_engine/{generate.py,pipeline.py,__init__.py}`, `prompts/answer.v1.md`, `tests/unit/answer_engine/test_generate.py`
@@ -220,9 +220,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Fixed replies for each route.
 - On timeout, the classifier fails open and the rules layer still applies.
 **Acceptance criteria:**
-- [ ] The golden turns of C15, C16, C17, C18 and C19 get the expected route (`block_injection`, `block_toxic`, `redirect_off_topic`, `english_only`, `help`).
-- [ ] "And ticks?" after C12's turns is rewritten to a standalone question about ticks.
-- [ ] Guardrail and rewrite run concurrently (test asserts total time ≈ max, not sum, with fake delays).
+- [x] The golden turns of C15, C16, C17, C18 and C19 get the expected route (`block_injection`, `block_toxic`, `redirect_off_topic`, `english_only`, `help`). *(17/17 on 2026-12-14, experiment log C19)*
+- [x] "And ticks?" after C12's turns is rewritten to a standalone question about ticks. *(reliably with the 2.5 s deadline, spec v2.4)*
+- [x] Guardrail and rewrite run concurrently (test asserts total time ≈ max, not sum, with fake delays).
 **Verification:** `uv run pytest -q tests/unit/answer_engine/test_guardrails.py tests/unit/answer_engine/test_rewrite.py` · live check of the security turns with `ragapp ask`
 **Dependencies:** T11
 **Files:** `src/answer_engine/{guardrails.py,rewrite.py,pipeline.py}`, `prompts/{guard_input,guard_output,rewrite}.v1.md`, tests (2)
@@ -234,9 +234,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Per-IP rate limit (20/min, 200/day), 4 KB body limit, daily spend cap (USD 5).
 - JSON logs with a request id; `request_metrics` rows.
 **Acceptance criteria:**
-- [ ] The `/ask` response is a superset of the core format. `/chat` keeps history across turns of one `session_id`.
-- [ ] The 21st request in a minute from one IP gets 429. Hitting the spend cap returns the friendly limit message.
-- [ ] `/readyz` is 503 until an index snapshot is loaded.
+- [x] The `/ask` response is a superset of the core format. `/chat` keeps history across turns of one `session_id`.
+- [x] The 21st request in a minute from one IP gets 429. Hitting the spend cap returns the friendly limit message.
+- [x] `/readyz` is 503 until an index snapshot is loaded.
 **Verification:** `uv run pytest -q tests/integration/test_api.py` (httpx, `TestModel`, fixture index) · `uv run ragapp serve` + curl AQ1
 **Dependencies:** T12
 **Files:** `src/answer_engine/{api.py,sessions.py,limits.py}`, `tests/integration/test_api.py`
@@ -259,8 +259,8 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - the 3 acceptance questions as example chips;
 - usable at 360 px width, keyboard-operable, readable error messages.
 **Acceptance criteria:**
-- [ ] A user can start two chats, switch between them and see their history after reload.
-- [ ] Each answer shows its evidence. The page image opens from the evidence panel.
+- [x] A user can start two chats, switch between them and see their history after reload.
+- [x] Each answer shows its evidence. The page image opens from the evidence panel.
 **Verification:** Manual checklist in the README, run against `ragapp serve`
 **Dependencies:** T13
 **Files:** `web/{index.html,app.css,app.js}`
@@ -273,9 +273,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Pydantic AI judge on Opus: faithfulness to the cited chunks, and coverage of the key points.
 - Results go to `evaluation.db` and `reports/eval/<run_id>.md`. The command exits non-zero on failure.
 **Acceptance criteria:**
-- [ ] `uv run ragapp eval golden --suite smoke` runs all 17 turns and prints a pass/fail table.
-- [ ] Thresholds come from `eval/thresholds.yaml`: AQ1–AQ3 faithfulness ≥ 0.9 and key-point coverage ≥ 0.7; declines and blocks 100%; citation integrity 100%.
-- [ ] A deliberately broken answer prompt makes the suite fail.
+- [x] `uv run ragapp eval golden --suite smoke` runs all 17 turns and prints a pass/fail table.
+- [x] Thresholds come from `eval/thresholds.yaml`: AQ1–AQ3 faithfulness ≥ 0.9 and key-point coverage ≥ 0.7; declines and blocks 100%; citation integrity 100%. *(AQ3's judge scores reported, not gated: spec v2.9)*
+- [x] A deliberately broken answer prompt makes the suite fail. *(real run 2026-12-14: AQ1 faithfulness 0.55, C13 answered instead of declined → exit 1; experiment log C17)*
 **Verification:** `uv run pytest -q tests/unit/evaluation` (fake judge) · a real smoke run, with results logged in `skills.md`
 **Dependencies:** T13. The result counts only after the author has verified C01, C02, C03, C13 and C15.
 **Files:** `src/evaluation/{golden.py,checks.py,judge.py,flow.py}`, `eval/thresholds.yaml`, `prompts/judge.v1.md`
@@ -289,7 +289,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - `min_machines_running = 1` while the app is under review.
 **Acceptance criteria:**
 - [x] On the public URL, the chat UI answers AQ1–AQ3 with evidence, and `/readyz` is 200. *(checked through `/chat/stream` and `/readyz`, experiment log C12)*
-- [ ] Approving a new local run switches the deployed index within 2 minutes (S-ANS-7).
+- [x] Approving a new local run switches the deployed index within 2 minutes (S-ANS-7). *(pointer moved in Tigris: live after 20 s and 58 s; experiment log C18)*
 **Verification:** Manual run of the 3 questions on the URL · timing of the snapshot switch
 **Dependencies:** T3, T9, T14
 **Files:** `deploy/fly.api.toml`, `Dockerfile`, `README.md` (deploy section)
@@ -302,7 +302,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Secrets are documented.
 **Acceptance criteria:**
 - [ ] A PR shows a green lint/type/test run.
-- [ ] A failing smoke eval blocks the deploy job.
+- [x] A failing smoke eval blocks the deploy job. *(deploy job `needs: smoke-eval`; seen skipped on failing runs)*
 **Verification:** Open a test PR. Run the deploy workflow once.
 **Dependencies:** T15, T16
 **Files:** `.github/workflows/{ci.yml,deploy.yml}`
@@ -322,7 +322,14 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 **Scope:** S
 
 ### Checkpoint D — P0 done
-- [ ] `docs/architecture.md` and `docs/architecture.html` updated to match what was built.
-- [ ] Success criteria S-ANS-1, S-ANS-2, S-ANS-3, S-UI-1, S-UI-2, S-DEP-1, S-DEP-2 and S-QA-1 are met, along with the smoke suite.
-- [ ] The public URL works. The README and `skills.md` are complete.
+- [~] `docs/architecture.md` and `docs/architecture.html` updated to match what was built. *(marked as first-version and pointing to `docs/solution-overview.html`, which has the current diagrams)*
+- [~] Success criteria S-ANS-1, S-ANS-2, S-ANS-3, S-UI-1, S-UI-2, S-DEP-1, S-DEP-2 and S-QA-1 are met, along with the smoke suite. Evidence (2026-12-14):
+  - **S-ANS-1 met:** `answer_question()` and `/ask` return the core shape (API tests, smoke schema check 17/17); `outputs/acceptance_answers.json` committed.
+  - **S-ANS-2 met:** smoke citation integrity 100% (every chunk id exists, every quote in its chunk's book text); acceptance answers checked against the live index.
+  - **S-ANS-3 partly verified:** the smoke suite covers 2 of the 4 "not in the book" turns (C13.0, C13.1), both declined with no citations; C14's 2 turns are only in the full suite, not yet run.
+  - **S-UI-1 / S-UI-2 met locally:** chats, switching, history after reload, confidence, uncertainty, evidence and page image checked in Chrome (T14 agent, mock API; lead, real API on `ragapp serve`). On the public URL: API, streaming and page images checked; the UI itself not yet clicked through there.
+  - **S-DEP-1 partly met (by design):** API on Fly at https://ragapp-api.fly.dev; no Chroma Cloud anywhere. Ingestion and evaluation run locally and in GitHub Actions rather than as Fly machines (P0 decision, plan), and the Tigris webhook trigger is P1.
+  - **S-DEP-2 met:** history scan for Anthropic/AWS/Tigris/Fly key patterns found none; `.env.example` lists every variable (Tigris region and optional overrides added 2026-12-14).
+  - **S-QA-1 met:** ruff, pyright, pytest pass (303 tests); line coverage 90% across `core`, `ingestion`, `answer_engine` (target ≥ 80%); smoke suite passes in CI.
+- [x] The public URL works. The README and `skills.md` are complete.
 - [ ] Review with the author before starting P1.

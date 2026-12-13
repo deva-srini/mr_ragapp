@@ -225,7 +225,7 @@ corrected by hand.
 - **Decisions:** keep decisions inside `skills.md` entries rather than in a separate file, so
   each decision sits next to the work it shaped (decided by Claude; the author can change this).
 
-### 14. T19 — architecture overview (Markdown + HTML) — 2026-12-13
+### 14b. T19 — architecture overview (Markdown + HTML) — 2026-12-13
 
 - **Goal:** a visual, reviewer-friendly overview of how the system fits together.
 - **Tools / models:** Claude Code (Opus 5.5); headless Chrome for screenshots and width checks.
@@ -241,7 +241,7 @@ corrected by hand.
 - **Corrections / decisions:** diagrams generated once by a throwaway script; future edits go
   to the HTML directly. Diagrams describe P0, with later parts marked P1.
 
-### 15. T4 — object store, SQLite helper, metrics collector — 2026-12-13
+### 15b. T4 — object store, SQLite helper, metrics collector — 2026-12-13
 
 - **Goal:** the storage and metrics building blocks every pipeline stage uses.
 - **Tools / models:** Claude Code (Opus 5.5)
@@ -803,3 +803,22 @@ corrected by hand.
   0.80–0.92.
 - **Corrections / decisions:** Claude's v2.7 exception (0.85 / 0.6) was set from four runs and
   proved too tight; the author chose reporting over a lower threshold or double judging.
+
+### 45. Golden set reviewed; P0 verification items — 2026-12-14
+
+- **Goal:** close the remaining P0 checks: bookkeeping, production index switch, real
+  broken-prompt run, CI on a pull request, Checkpoint D evidence, log numbering.
+- **Tools / models:** Claude Code (Opus 5.5); gh, flyctl; Haiku, Sonnet, Opus judge, Cohere.
+- **Key prompts:** "Golden dataset looks fine. you can take it as reviewed"; "go ahead with 6 to
+  11 in parallel".
+- **AI output:** golden set status `reviewed`; E2 re-run (identical, C16); broken-prompt smoke
+  run via `RAGAPP_PROMPTS_DIR` (gate fails as intended, C17); production pointer switch test
+  (20 s / 58 s, C18); guard routing re-check C15–C19 (17/17, C19); pull request #1 to run CI on
+  a PR; `.env.example` completed; acceptance criteria ticked in `tasks/todo.md` with notes;
+  Checkpoint D evidence per success criterion; duplicate log entries renamed 14b/15b; coverage
+  measured (90%, 303 tests).
+- **Validation:** as listed; history scanned for key patterns (none found).
+- **Corrections / decisions:** S-ANS-3 only partly verified (2 of 4 decline turns are in the
+  smoke suite), S-DEP-1 partly met by design (ingestion and evaluation not on Fly machines in P0;
+  webhook is P1), and the UI not yet clicked through on the public URL — recorded as such
+  rather than ticked.

@@ -1,0 +1,131 @@
+# AI-Assisted Development Log
+
+This log records how AI tools were used to build the Public Health Knowledge Assistant: which
+tools, the prompts that drove the work, what was generated, how it was checked, and what was
+corrected by hand.
+
+## Tools
+
+| Tool | Model | Used for |
+|---|---|---|
+| Claude Code (CLI) | Claude Opus 5.5 | Spec writing, code generation, refactoring, reviews, this log |
+
+## Entry template
+
+```markdown
+### NN. <short title> — YYYY-MM-DD
+
+- **Goal:** what this step was meant to achieve
+- **Tools / models:** e.g. Claude Code (Opus 5.5)
+- **Key prompts:** quoted or closely paraphrased
+- **AI output:** files, functions or sections produced
+- **Validation:** tests, eval scores, manual review
+- **Corrections / decisions:** what was changed, rejected or decided by hand
+```
+
+---
+
+## Log
+
+### 01. Design spec drafted from raw notes — 2026-12-13
+
+- **Goal:** turn the author's raw design notes into a full V1 specification.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** expand `docs/spec/rawspec.md` and the requirements document into a complete
+  spec covering ingestion, answer engine, chat UI, evaluation, observability and deployment.
+- **AI output:** `docs/spec/SPEC.md` (draft, awaiting approval).
+- **Validation:** under review by the author.
+- **Corrections / decisions:** pending; open decisions are listed in SPEC.md §14 and §18.
+
+### 02. Project conventions and development log — 2026-12-13
+
+- **Goal:** set working rules for Claude Code and start recording the AI-assisted process.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "I would be submitting the spec doc to the Munich Re reviewers. So it
+  shouldn't sound like I am doing this for an assignment, but rather as a real solution." and
+  "log this entire development leveraging AI assisted development … create a file to keep track
+  of this entire development."
+- **AI output:** `CLAUDE.md` (reviewer-facing writing rules, logging rules), `skills.md` (this log).
+- **Validation:** manual review by the author.
+- **Corrections / decisions:** named the log `skills.md`, matching the deliverable name in the spec.
+
+### 03. Spec versioning rule — 2026-12-13
+
+- **Goal:** make every change to the design spec traceable.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "In the claude.md file add a note to version the spec doc with every change."
+- **AI output:** "Spec versioning" section in `CLAUDE.md` (version header, major/minor rule,
+  change-history table, one commit per version).
+- **Validation:** manual review by the author.
+- **Corrections / decisions:** none yet.
+
+### 04. Spec review round 1: source PDF, OCR, change detection, experiments — 2026-12-13
+
+- **Goal:** answer 14 review comments on the draft spec.
+- **Tools / models:** Claude Code (Opus 5.5); web search (Firecrawl) for Docling OCR engines,
+  Tigris object notifications and Chroma Cloud latency; `pypdf` to inspect the PDF.
+- **Key prompts:** "I don't think the input document is all image"; "Why are we using EasyOCR?";
+  "does diff_pages happen for individual pages?"; "add hierarchical and semantic chunking";
+  "suggest a lightweight experimentation framework"; "challenge me whether Tigris is the easy
+  solution"; "is Chroma really fast compared to Redis?".
+- **AI output:** spec 0.2: measured PDF facts (123 pages, each one scanned JPEG, no text layer,
+  browser header/footer, margin side-notes, printed page markers); OCR engine picked by
+  experiment against the Gutenberg text; page-level plus block-level change detection (reflow);
+  six chunking strategies; human review report; on-demand / scheduled / Tigris-webhook triggers.
+- **Validation:** PDF facts checked with `pypdf` and by viewing page images; external facts from
+  official docs (Docling OCR options, Tigris notifications, Chroma's published latency).
+- **Corrections / decisions:** the author's guess that the PDF was not image-only was checked
+  and shown otherwise with evidence. The AI's first OCR pick (EasyOCR, only because it was
+  Docling's old default) was replaced by an experiment. Prefect confirmed by the author.
+
+### 05. Spec review round 2: scope cuts — 2026-12-13
+
+- **Goal:** apply the author's decisions.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "Push semantic cache to v2. Go with Chroma in local, don't use cloud. Build P0
+  first. For guardrail, stick with the Haiku approach. Keep review for any knowledge update."
+- **AI output:** spec 0.3: Chroma embedded everywhere, index shipped to the API as a snapshot via
+  Tigris; guardrails back to rules + Haiku; review mandatory before any index activation.
+- **Validation:** grep over the spec for leftover cache / Chroma Cloud / local-guardrail text.
+- **Corrections / decisions:** rejected by the author: Chroma Cloud, the in-process semantic
+  cache and small local guardrail models (Prompt Guard 2, Granite Guardian HAP) proposed by the AI.
+
+### 06. Golden dataset v1 — 2026-12-13
+
+- **Goal:** a multi-turn evaluation set across all spec categories.
+- **Tools / models:** Claude Code (Opus 5.5); macOS Vision OCR (`ocrmac`) as a throwaway pass to
+  read the book (scratch only, not part of the pipeline).
+- **Key prompts:** "Prepare max 20 multi-turn questions between 2-5 exchanges across the
+  categories I mentioned in the spec."
+- **AI output:** `eval/golden/golden.v1.yaml` — 20 conversations, 70 turns (acceptance questions,
+  single/multi-page, figures, not-in-book, prompt injection, toxic, routing, tonality), each answer
+  turn with reference answer, key points and page + quote evidence; spec §8.1.
+- **Validation:** script check: YAML structure, 2–5 turns per conversation, every evidence quote
+  found on its page in the OCR text (fuzzy ratio ≥ 0.90; two weak quotes fixed).
+- **Corrections / decisions:** reference answers are the AI's reading of the book and still need
+  the author's check against the page images (status `draft`).
+
+### 07. Experiment tracking without a library — 2026-12-13
+
+- **Goal:** decide how to compare chunking and retrieval runs in P0.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "Is there any lightweight library or just use logs and SQLite for P0?";
+  "stick to SQLite and don't need any library for P0".
+- **AI output:** spec 0.5: `experiments.db` schema, own IR metrics, paired bootstrap in
+  `exp compare`; `standalone_query` added to 25 golden follow-up turns so retrieval experiments
+  are not confounded by query rewriting.
+- **Validation:** golden file re-checked by script after the edit.
+- **Corrections / decisions:** MLflow (the AI's earlier choice) and `ranx` moved to V2 by the author.
+
+### 08. Spec locked at v1.0 — 2026-12-13
+
+- **Goal:** close open decisions and lock the spec before planning.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "defaults" (accepting the proposed answers to all open questions).
+- **AI output:** spec v1.0: all decisions approved, smoke suite in P0, resolved-questions table,
+  version header and change history; reviewer-facing wording per `CLAUDE.md` (core requirements,
+  acceptance questions, `outputs/acceptance_answers.json`); source PDF renamed to
+  `raw/principles_of_public_health.pdf` and committed.
+- **Validation:** grep for leftover review-draft wording; manual read of headers and tables.
+- **Corrections / decisions:** the AI had missed the project `CLAUDE.md` rules during drafts
+  0.1–0.5; they were applied at lock time, and the drafts were not committed per version.

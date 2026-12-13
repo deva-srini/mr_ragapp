@@ -9,7 +9,7 @@ Assumption:
 
      - The user chats only in english
      - No documents can be uploaded in the chat window
-     - The solution is designed to handle small scale concurrent users. It needs to be tested and tuned for large scale userbase 
+     - The solution is designed to handleV small scale concurrent users. It needs to be tested and tuned for large scale userbase 
      - The solution doesnt have any user authentication module, hence wont be able to identify individual users 
 
 

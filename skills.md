@@ -918,3 +918,19 @@ corrected by hand.
   updated to 51.
 - **Validation:** HTML parses, ids unique, all markers and anchors resolve, 8 SVGs valid XML;
   diagram checked in Chrome at desktop width; 0 hits for "author".
+
+### 51. Automatic deploys in CI — 2026-12-14
+
+- **Goal:** deploy production automatically from `main`.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "can you make the deployment automatic in ci?"
+- **AI output:** `deploy.yml`: the deploy job no longer waits for a manual trigger; it runs after
+  the checks and the smoke evaluation pass; documentation-only pushes (`docs/`, `skills/`,
+  Markdown) skip the pipeline; "Run workflow" stays for on-demand deploys. `docs/deploy.md`,
+  README and the solution overview (deployment and release diagrams, gates table, collaboration
+  summary, limitations, future work) updated.
+- **Validation:** workflow YAML parses; the deploy job has no condition; first automatic run on
+  this push.
+- **Corrections / decisions:** this reverses the earlier decision that a person starts every
+  production deploy (entries 37, 40); the product owner chose automatic deploys gated by the checks
+  and the smoke evaluation. Index changes still need `ragapp ingest approve`.

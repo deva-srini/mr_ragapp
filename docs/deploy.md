@@ -89,7 +89,7 @@ job installs it. On Linux, `pyproject.toml` takes PyTorch and torchvision from t
 index (the runners have no GPU), which keeps the install to a few hundred MB instead of several GB
 of CUDA libraries; macOS keeps the regular wheels.
 
-### `.github/workflows/deploy.yml` (pushes to `main`, or run by hand)
+### `.github/workflows/deploy.yml` (pushes to `main`, or run on demand)
 
 1. **checks**: the CI jobs above, reused through `workflow_call`.
 2. **smoke eval**: `uv run ragapp eval golden --suite smoke` against the live index in the bucket,
@@ -114,11 +114,10 @@ real API credit on every push to `main`.
 | `BUCKET_NAME` | smoke eval | the bucket name |
 | `FLY_API_TOKEN` | deploy | a deploy token limited to `ragapp-api`: `fly tokens create deploy -a ragapp-api` |
 
-Every production deploy waits for a person. A push to `main` runs the checks and the smoke eval
-only; the deploy job runs when someone starts the **Deploy** workflow by hand ("Run workflow" in
-the Actions tab), and even then only if the checks and the smoke eval pass in that run. GitHub's
-required-reviewer rule on the `production` environment would be the usual way to do this, but it
-isn't available for private repositories on the free plan.
+Deploys are automatic: a push to `main` runs the checks, then the smoke evaluation, then the
+deploy, and each step runs only if the one before it passed, so a failing smoke eval blocks the
+deploy. Pushes that change only documentation (`docs/`, `skills/`, Markdown files) skip the
+pipeline. **Run workflow** in the Actions tab runs it on demand, e.g. to redeploy.
 
 ## First deployment
 

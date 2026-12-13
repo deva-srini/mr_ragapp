@@ -5,16 +5,20 @@
 #   3. deploy — `flyctl deploy`, then wait for /readyz on the public URL.
 # Each step runs only if the one before it passed, so a failing smoke eval blocks the deploy.
 #
-# Every production deploy needs a person: a push to main runs steps 1–2 only; step 3 runs only
-# when someone starts this workflow by hand ("Run workflow" in the Actions tab). GitHub's
-# required-reviewer rule would do the same, but it isn't available for private repositories on
-# the free plan.
+# Deploys are automatic: a push to main that changes code, config, prompts or the UI runs all
+# three steps, and production is updated when the checks and the smoke eval pass. Pushes that only
+# touch documentation skip the pipeline. "Run workflow" in the Actions tab runs it on demand.
 # Required repository secrets are listed in docs/deploy.md.
 name: Deploy
 
 on:
   push:
     branches: [main]
+    # Documentation-only pushes don't need checks, a paid smoke eval or a redeploy.
+    paths-ignore:
+      - "docs/**"
+      - "skills/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:
@@ -76,7 +80,6 @@ jobs:
   deploy:
     name: Deploy to Fly.io
     needs: smoke-eval
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

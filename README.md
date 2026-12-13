@@ -159,8 +159,8 @@ uv run ragapp eval golden --suite smoke                  # smoke eval: code chec
 uv run ragapp exp run E2 && uv run ragapp exp compare E2 # chunking × search experiment
 ```
 
-Deployment (Fly.io app + Tigris bucket, CI on GitHub Actions, a person starts every production
-deploy): [`docs/deploy.md`](docs/deploy.md).
+Deployment (Fly.io app + Tigris bucket; GitHub Actions deploys automatically once the checks and the
+smoke evaluation pass): [`docs/deploy.md`](docs/deploy.md).
 
 ## Assumptions
 

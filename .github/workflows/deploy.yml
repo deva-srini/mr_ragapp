@@ -1,9 +1,14 @@
-# Deploy to Fly.io on every push to main, in three gated steps:
+# Release pipeline for Fly.io, in three gated steps:
 #   1. checks — the CI jobs (lint, types, tests, image build and start-up);
 #   2. smoke eval — the smoke suite of the golden set against the live index in the bucket,
 #      with real Claude and Cohere calls; it exits non-zero when the suite fails;
 #   3. deploy — `flyctl deploy`, then wait for /readyz on the public URL.
 # Each step runs only if the one before it passed, so a failing smoke eval blocks the deploy.
+#
+# Every production deploy needs a person: a push to main runs steps 1–2 only; step 3 runs only
+# when someone starts this workflow by hand ("Run workflow" in the Actions tab). GitHub's
+# required-reviewer rule would do the same, but it isn't available for private repositories on
+# the free plan.
 # Required repository secrets are listed in docs/deploy.md.
 name: Deploy
 
@@ -71,6 +76,7 @@ jobs:
   deploy:
     name: Deploy to Fly.io
     needs: smoke-eval
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

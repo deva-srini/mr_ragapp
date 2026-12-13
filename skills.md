@@ -719,3 +719,18 @@ corrected by hand.
 - **Corrections / decisions:** the first `fly deploy` was blocked by Claude Code's permission
   check; the author then authorised Fly deploys in chat. Not yet checked: the index switch
   within 2 minutes after approving a new run (T16 second criterion).
+
+### 40. GitHub: secrets, deploy gate, push — 2026-12-13
+
+- **Goal:** CI/CD on GitHub with a human approval before every production deploy.
+- **Tools / models:** Claude Code (Opus 5.5); gh, flyctl.
+- **Key prompts:** "go ahead. Also push the changes to remote git"; earlier: "You can reuse the
+  same key for tigris for github. Yes every prod deployment should wait for human approval."
+- **AI output:** repository secrets `ANTHROPIC_API_KEY`, `COHERE_API_KEY`, `AWS_*`,
+  `BUCKET_NAME` (piped from `.env`) and `FLY_API_TOKEN` (a 30-day Fly deploy token piped straight
+  into GitHub); `production` environment; `deploy.yml`: the deploy job runs only on a manual
+  "Run workflow"; `docs/deploy.md` updated.
+- **Validation:** `gh secret list` shows the 7 secrets; workflow YAML parses.
+- **Corrections / decisions:** GitHub refused the required-reviewer rule ("billing plan" —
+  private repo on the free plan), so the human gate became a manual trigger of the deploy job;
+  a push to `main` still runs checks and the smoke eval.

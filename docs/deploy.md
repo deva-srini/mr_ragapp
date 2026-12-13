@@ -114,8 +114,11 @@ real API credit on every push to `main`.
 | `BUCKET_NAME` | smoke eval | the bucket name |
 | `FLY_API_TOKEN` | deploy | a deploy token limited to `ragapp-api`: `fly tokens create deploy -a ragapp-api` |
 
-The `production` GitHub environment named in the deploy job is created on first use; add
-required reviewers to it if deploys should wait for a manual approval.
+Every production deploy waits for a person. A push to `main` runs the checks and the smoke eval
+only; the deploy job runs when someone starts the **Deploy** workflow by hand ("Run workflow" in
+the Actions tab), and even then only if the checks and the smoke eval pass in that run. GitHub's
+required-reviewer rule on the `production` environment would be the usual way to do this, but it
+isn't available for private repositories on the free plan.
 
 ## First deployment
 

@@ -1,6 +1,6 @@
 # E2 — Chunking strategy × search type
 
-Status: **pre-registered** (written before any run; spec §9.2)
+Status: **decided** — pre-registered before any run (commit `f96c118`, spec §9.2); run 2026-12-13
 Golden data: `eval/golden/golden.v1.yaml` (status: draft; evidence not yet verified by the author)
 Document: `principles_of_public_health`, doc_version `cd0998c5ab64`
 
@@ -101,4 +101,53 @@ E2 can't run before then.
 
 ## Results
 
-*(filled in after the run)*
+Run on 2026-12-13 with git `f0b0fa3`:
+- 72 configurations, 57 turns, 106 evidence quotes;
+- 342 rerank calls to Cohere;
+- about 142 Sonnet calls for the `section_ctx` context lines;
+- every embedding, context line and rerank score cached under `cache/` in the object store.
+
+All 106 quotes occur in the indexed text, so every miss below is a retrieval miss. The full
+table comes from `ragapp exp compare E2`, and the decision is saved in
+`experiments/e2_decision.json` (gitignored).
+
+**Selected rows**, quote recall@8 (Δ vs leader with its 95% interval):
+
+| Configuration | Quote R@8 | Page R@8 | MRR | Tokens to model | Δ vs leader [95% CI] |
+|---|---|---|---|---|---|
+| `hierarchical`, w0.7, pool 20 (leader) | 0.955 | 0.959 | 0.921 | 4,316 | — |
+| `hierarchical`, dense, pool 20 | 0.946 | 0.950 | 0.921 | 4,186 | −0.009 [−0.026, 0.000] tie |
+| `section_ctx`, dense, pool 20 | 0.943 | 0.977 | 0.908 | 4,297 | −0.012 [−0.053, +0.038] tie |
+| `semantic`, dense, pool 40 | 0.933 | 0.959 | 0.934 | 3,389 | −0.022 [−0.054, +0.006] tie |
+| `section`, w0.7, pool 20 | 0.927 | 0.956 | 0.899 | 3,695 | −0.028 [−0.061, 0.000] tie |
+| **`section`, dense, pool 20 (current)** | **0.915** | 0.939 | 0.886 | **3,689** | −0.039 [−0.091, +0.004] **tie** |
+| `section`, bm25, pool 20 | 0.867 | 0.892 | 0.860 | 3,771 | −0.088 [−0.155, −0.032] |
+| `paragraph`, dense, pool 20 | 0.854 | 0.944 | 0.884 | 1,821 | −0.101 [−0.167, −0.044] |
+
+**Decision (by the pre-registered rule):** `section` chunking, `dense` search, pool 20, i.e.
+the current configuration. No configuration exceeded the token limit. The current setup is
+statistically tied with the leader, and it is the simplest option among the ties. Nothing
+changes in `config/default.yaml` or the production path.
+
+**What the run shows:**
+- **Keyword search alone is clearly worse** than vector search for every chunking strategy
+  (about 5 to 9 points lower).
+- **Hybrid search gives at most a small gain.** For `section` chunks, weighted fusion at 0.7
+  scores 0.927 against 0.915 for vector search; RRF scores 0.917. None of these differences is
+  distinguishable from noise. The rare book terms that keyword search should help with
+  ("window tent", "adenoids") are already found by the vectors and the reranker.
+- **Very small chunks lose evidence.** `paragraph` is the only strategy clearly below the
+  current one. Its chunks are too small, so the top 8 cover too little of the book.
+- **Small-to-big (`hierarchical`) has the best mean.** It finds evidence on 5 of the 7 turns
+  where the current setup misses some (C01.1, C02.1, C05.0, C11.0, C20.3). Both miss C03.2 and
+  C10.2. It costs about 17% more tokens and needs a second parent collection.
+- **The reranker matters more than the search type.** Recall without rerank is 2 to 9 points
+  lower across the grid.
+
+**Limitations and follow-up:**
+- **Small sample, borderline interval.** With 57 turns, a 4-point difference cannot be told
+  apart from noise. The current setup's interval against the leader reaches only +0.004. The
+  draft golden set is still awaiting the author's verification.
+- **Re-run after verification.** If `hierarchical` then wins by an interval that excludes 0, it
+  replaces `section` in a new index version. That run takes minutes, since all costs are cached.
+- **End-to-end check still to come.** The faithfulness check runs with the smoke eval (T15).

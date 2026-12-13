@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.3
+Version: 2.4
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -479,7 +479,7 @@ Latency budget (estimates, confirmed in traces):
 ### 6.2 [1] Input guardrail — rules + Haiku [R][D-4]
 
 Runs on the raw user message, in parallel with the query rewrite (§6.1). Two layers:
-- **Rules (no LLM):** max length 1,000 chars; strip control characters; known injection phrases ("ignore previous instructions", "system prompt", role-play jailbreaks) → block without calling the model.
+- **Rules (no LLM):** strip control, zero-width and bidi characters; longer than 1,000 chars → `too_long` reply; known injection phrases ("ignore previous instructions", "system prompt", role-play jailbreaks; matched on normalised text) → block without calling the model.
 - **Classifier (Haiku, prompt `prompts/guard_input.v1.md`):** typed output `{category: ok | prompt_injection | toxic | off_topic | non_english | chit_chat, reason}`.
 
 Behaviour: `prompt_injection` / `toxic` → fixed refusal; `off_topic` → "I can only answer questions about *Principles of Public Health*" + 2 example questions; `non_english` → English-only note; `chit_chat` (greetings, "what can you do?") → short help reply without retrieval. Off-topic is defined loosely: anything a reader could expect the book to cover (hygiene, disease, sanitation, food, air, water, …) passes. All blocks are logged with category and reason. Timeout 2 s → fail open to `ok` for the classifier (the rules layer still applies) and log it.
@@ -491,11 +491,11 @@ Experiment E4 (§9) tunes the guardrail prompt on the security and routing golde
 - Input: raw query, last 4 turns, condensed memory (§6.6).
 - Output (typed): `{standalone_query, intent: question|follow_up|chit_chat|clarify, sub_queries: list[str] (≤ 3)}`.
 - Sub-queries are for multi-part questions like acceptance question AQ3; each is retrieved separately and merged.
-- Haiku. On failure or timeout (1.5 s), use the raw query.
+- Haiku. On failure or timeout (**2.5 s**; 1.5 s cut off most follow-up rewrites in the T12 live check, where Haiku took 1.1–1.7 s), use the raw query. Retrieval waits for the guard (2 s) anyway, so the longer deadline costs at most ~0.5 s. Guard, rewrite and generation share one Claude client so connections stay warm; the API warms it at start-up.
 
 ### 6.4 [3] Retrieve and reflect [R]
 
-**Search type** (`retrieval.search`, chosen by E2): `dense` (Cohere vectors), `bm25` (keyword, Okapi BM25 built in-process from each document index; no extra dependency), `rrf` (reciprocal rank fusion of both) or `weighted` (`retrieval.dense_weight · dense + (1 − w) · bm25`, min-max normalised per query). The candidate pool size is `retrieval.top_k`.
+**Search type:** `dense` (Cohere vectors), chosen by E2 ([results](../experiments/E2-chunking-and-search.md)): keyword search alone was clearly worse, and hybrid fusion (RRF, or weighted 0.3/0.5/0.7) gave no gain distinguishable from noise. BM25 and both fusion methods stay in `answer_engine/lexical.py` for re-runs; production does not use them. Candidate pool `retrieval.top_k` = 20.
 
 Each round: top-k candidates per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents, on the rebuilt embedded text) → top 8 (`retrieval.final_k`; 6 left an AQ3 evidence page at rank 8, T10) (for `hierarchical`, swap children for their parents after reranking).
 **Sufficiency check (Haiku)** → `{sufficient, missing, next_query}` — skipped when the top rerank score ≥ 0.80.
@@ -517,7 +517,7 @@ Prompt rules (`prompts/answer.v1.md`): use only the excerpts; say so if they don
 
 Context sent to the model, per retrieved chunk: chunk id and PDF pages, heading path, side-notes, body and figure captions marked as the book's words, and figure descriptions marked as "not the book's words; do not quote".
 
-Post-checks in code: each `chunk_id` must be in the retrieved set; each quote must appear in that chunk's quotable text (body, side-notes, figure captions; normalised whitespace, case-insensitive). Bad citations are dropped; if none are left, one retry; then "I couldn't find a well-supported answer".
+Post-checks in code: each `chunk_id` must be in the retrieved set; each quote must appear in that chunk's quotable text (body, side-notes, figure captions; normalised whitespace, case-insensitive). Matching (T11): the quote's words must appear as one contiguous run in a single quotable text, ignoring case, spacing, punctuation, quote marks and dash style; changed, added, dropped or reordered words fail. An ellipsis splits a quote into parts that must match in order; parts and quotes need ≥ 3 words. A matched quote longer than 40 words is shortened to its first 40 words + "…" (dropping it lost AQ1's key sentence). A citation's page is the page of the quoted paragraph when the chunk can tell, else the chunk's first page; `printed_page` only when unambiguous. Bad citations are dropped; if none are left, one retry with the failures explained; then "I couldn't find a well-supported answer".
 
 ### 6.6 Memory condensation [R]
 
@@ -537,7 +537,7 @@ Labels: ≥ 0.75 high, 0.5–0.75 medium, < 0.5 low. Weights are calibrated on t
 
 ### 6.8 [5] Output guardrail [R]
 
-Code: citations verified (§6.5), no prompt text leaked (substring check against prompt files), length limit. Haiku (prompt `prompts/guard_output.v1.md`): toxicity and "advice that could cause harm if followed today" → adds a short safety note rather than blocking, since the source is historical (D-10). On failure: safe fallback answer, logged with the reason.
+Code: citations verified (§6.5), no prompt text leaked (substring check against prompt files), length limit. Haiku (prompt `prompts/guard_output.v1.md`): toxicity and "advice that could cause harm if followed today" → adds a short safety note rather than blocking, since the source is historical (D-10). Outcomes: prompt leak (any 10-word run from a prompt file), over-long answer or `toxic` → safe fallback answer; `harmful_advice` → fixed safety note appended. **If the classifier fails or times out (2 s), the answer is kept and the safety note added** — its quotes are already verified, so a slow classifier shouldn't discard it (author decision, T12). Haiku 4.5 runs without the `effort` setting, which it doesn't support.
 
 ### 6.9 API (contract with `chat_ui` and `evaluation`)
 
@@ -573,7 +573,9 @@ All under `/api/v1`; OpenAPI at `/docs`.
 }
 ```
 
-`ChatResponse` = same fields + `session_id`, `message_id`, `blocked_reason`.
+`/ask` also returns `answerable` (false when the book doesn't cover the question) and `blocked_reason` (the route, e.g. `block_injection`, when a fixed reply was sent).
+
+`ChatResponse` = same fields + `session_id`, `message_id`.
 
 ```python
 from answer_engine import answer_question
@@ -1097,3 +1099,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.1 | 2026-12-13 | §5.0 matches the implementation: `body` section kind for documents without chapter rules; what the book's subclass overrides; rollback only to approved versions |
 | 2.2 | 2026-12-13 | Chunk parts stored once: Chroma document = body (the book's words), embedded text rebuilt from parts, list metadata as JSON, figure captions and descriptions as separate fields; quotes checked only against the book's words; context format for generation; `final_k` 6 → 8 (§5.6, §6.4, §6.5) |
 | 2.3 | 2026-12-13 | Experiment E2 moved into P0 and widened to a grid of chunking × search type: hybrid search (BM25 + vectors, RRF or weighted) is a candidate now instead of V2; primary metric quote recall@8 (page recall rewards long chunks); E3 keeps the remaining retrieval settings (§5.5, §6.4, §9, §18, §20, D-22) |
+| 2.4 | 2026-12-13 | E2 decided: `section` chunks + dense search + pool 20 stay (tied with the best, simplest; hybrid gave no measurable gain). T11/T12 as built: quote-matching rules and 40-word shortening; rewrite deadline 1.5 → 2.5 s; output-classifier failure keeps the answer with a safety note; `too_long` rule; `/ask` adds `answerable` and `blocked_reason` (§6.2, §6.3, §6.4, §6.5, §6.8, §6.9) |

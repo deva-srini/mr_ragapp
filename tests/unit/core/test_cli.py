@@ -54,3 +54,18 @@ def test_no_review_is_refused_in_prod(monkeypatch, tmp_path) -> None:
 
     assert result.exit_code != 0
     assert "review" in repr(result.exception)
+
+
+def test_acceptance_questions_come_from_the_golden_set() -> None:
+    from core.cli import acceptance_questions
+
+    questions = acceptance_questions()
+
+    assert len(questions) == 3
+    assert questions[0].startswith("What are the main ways to fight disease germs")
+
+
+def test_ask_needs_a_question() -> None:
+    result = runner.invoke(app, ["ask"])
+
+    assert result.exit_code != 0

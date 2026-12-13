@@ -867,3 +867,20 @@ corrected by hand.
 - **Corrections / decisions:** the deletion removes the file from the current tree on GitHub;
   it remains in earlier commits unless the history is rewritten (a force push), which was not
   done without a separate decision.
+
+### 48. Interactive command-line chat — 2026-12-14
+
+- **Goal:** let follow-up questions work from the command line.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "for the command line ask … how do I ask followup questions"; "yup add an
+  interactive cli and update the README and docs/solution-overview.html".
+- **AI output:** `ragapp chat` (prompt loop, history of user/assistant turns passed to the
+  pipeline, streamed answer with stage messages, evidence table, `/new`, `/exit`, Ctrl-D,
+  `--index-version`); `ask` and `chat` share `_open_pipeline` and `_print_evidence`; README and
+  the overview's command-line section updated with an example conversation.
+- **Validation:** 2 tests written first (history carried into the follow-up; `/new` resets), 9
+  CLI tests pass; live two-turn chat: "What if it gets cold?" answered in the context of sleeping
+  with windows open, with verified quotes from pp. 34, 97 and 14.
+- **Corrections / decisions:** Claude first answered that `ask` can't do follow-ups and pointed
+  to `/chat`; the author asked for a CLI. One test failed on table wrapping in the narrow test
+  terminal and was given a wider one.

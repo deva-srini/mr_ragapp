@@ -238,15 +238,28 @@ uv run ragapp ingest activate principles_of_public_health --index-version &lt;ol
 </tbody></table></div>
 
 <h3>Ask questions</h3>
-<pre><code>uv run ragapp ask "How does the book describe the importance of pure air?"
+<pre><code>uv run ragapp ask "How does the book describe the importance of pure air?"   # one question, no follow-ups
 uv run ragapp ask --acceptance                 # AQ1–AQ3: answers with verified quotes, pages and timings
+uv run ragapp chat                             # interactive conversation with follow-up questions
 uv run ragapp search "window tent" --k 8       # what retrieval finds, after reranking (debugging)
 uv run ragapp serve                            # API + chat UI at http://127.0.0.1:8000</code></pre>
 <pre><code>from answer_engine import answer_question
 answer_question("What are the main ways to fight disease germs according to the book?").model_dump()
 # → {"question": …, "answer": …, "supporting_chunks": [{"chunk_id": …, "page": …, "quote": …}, …], …}</code></pre>
-<p><code>ask</code> and <code>search</code> take <code>--index-version</code> to use a staged (not yet approved) index. <code>serve</code> takes
+<p><code>ask</code>, <code>chat</code> and <code>search</code> take <code>--index-version</code> to use a staged (not yet approved) index. <code>serve</code> takes
 <code>--host</code>, <code>--port</code> and <code>--reload</code>.</p>
+<p><strong>Follow-up questions in the terminal.</strong> <code>ask</code> answers each question on its own. <code>chat</code> keeps the conversation:
+each follow-up is rewritten into a standalone question from the last four exchanges before searching (the same step the chat UI and
+<code>POST /api/v1/chat</code> use), the answer streams as it is written, and its verified quotes, pages and confidence follow. Type
+<code>/new</code> to start over and <code>/exit</code> (or Ctrl-D) to quit.</p>
+<pre><code>You: Why should I sleep with my windows open?
+… checking your question … searching the book … writing the answer
+Assistant: The book says you need fresh air at night just as much as in the day. …
+  (verified quotes: p. 34 "You should always sleep with your windows open." …)
+You: What if it gets cold?
+Assistant: The book does not talk about being cold as such, but it says to keep the windows open
+anyway and make sure you are well covered. …
+  (verified quotes: p. 34 "choose the draft; it will do you no harm if you are well covered" …)</code></pre>
 
 <h3>Evaluate and experiment</h3>
 <pre><code>uv run ragapp eval golden --suite smoke        # 17 turns: code checks + Opus judge; exits 1 if the gate fails

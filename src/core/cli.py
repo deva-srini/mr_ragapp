@@ -1,11 +1,15 @@
 """`ragapp` command line. Module command groups are attached here as they are built."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
 
 from core.config import load_settings
+
+if TYPE_CHECKING:
+    from answer_engine.pipeline import AnswerPipeline, AnswerResponse
 
 app = typer.Typer(help="Public Health Knowledge Assistant", no_args_is_help=True)
 ingest_app = typer.Typer(
@@ -93,30 +97,12 @@ def acceptance_questions(golden_file: Path = GOLDEN_FILE) -> list[str]:
     ]
 
 
-@app.command()
-def ask(
-    question: str | None = typer.Argument(None, help="A question about the book."),
-    acceptance: bool = typer.Option(
-        False, "--acceptance", help="Ask the acceptance questions (AQ1-AQ3) from the golden set."
-    ),
-    index_version: str | None = typer.Option(
-        None, help="Answer from this published version (e.g. a staged one) instead of the live."
-    ),
-) -> None:
-    """Answer questions with verified quotes from the book."""
-    import time
-
-    from rich.panel import Panel
-    from rich.table import Table
-
+def _open_pipeline(index_version: str | None = None) -> "AnswerPipeline":
+    """The answer pipeline over the live indexes, or over one published version."""
     from answer_engine.index_loader import FixedIndexes, IndexLoader
-    from answer_engine.pipeline import answer_question, pipeline_from_settings
+    from answer_engine.pipeline import pipeline_from_settings
     from answer_engine.retrieve import IndexSource
 
-    questions = acceptance_questions() if acceptance else [question] if question else []
-    if not questions:
-        console.print('Give a question, e.g. ragapp ask "Why is fresh air important?"')
-        raise typer.Exit(1)
     settings = load_settings()
     loader = IndexLoader(settings)
     if index_version:
@@ -127,31 +113,140 @@ def ask(
     if not source.current():
         console.print("No live index. Approve an ingestion run first (ragapp ingest approve).")
         raise typer.Exit(1)
-    pipeline = pipeline_from_settings(settings, source)
+    return pipeline_from_settings(settings, source)
+
+
+def _print_evidence(response: "AnswerResponse", seconds: float) -> None:
+    """Verified quotes, uncertainty and confidence of one answer."""
+    from rich.table import Table
+
+    if response.supporting_chunks:
+        table = Table("Chunk", "PDF page", "Printed", "Relevance", "Verified quote")
+        for chunk in response.supporting_chunks:
+            table.add_row(
+                chunk.chunk_id,
+                str(chunk.page),
+                chunk.printed_page or "",
+                f"{chunk.relevance:.2f}",
+                chunk.quote,
+            )
+        console.print(table)
+    if response.uncertainty:
+        console.print(f"[italic]Uncertainty:[/italic] {response.uncertainty}")
+    confidence = response.confidence
+    console.print(
+        f"Confidence: {confidence.label} ({confidence.score:.2f}) · "
+        f"answerable: {response.answerable} · {seconds:.1f} s · trace {response.trace_id}"
+    )
+
+
+@app.command()
+def ask(
+    question: str | None = typer.Argument(None, help="A question about the book."),
+    acceptance: bool = typer.Option(
+        False, "--acceptance", help="Ask the acceptance questions (AQ1-AQ3) from the golden set."
+    ),
+    index_version: str | None = typer.Option(
+        None, help="Answer from this published version (e.g. a staged one) instead of the live."
+    ),
+) -> None:
+    """Answer single questions with verified quotes from the book (no follow-ups: see `chat`)."""
+    import time
+
+    from rich.panel import Panel
+
+    from answer_engine.pipeline import answer_question
+
+    questions = acceptance_questions() if acceptance else [question] if question else []
+    if not questions:
+        console.print('Give a question, e.g. ragapp ask "Why is fresh air important?"')
+        raise typer.Exit(1)
+    pipeline = _open_pipeline(index_version)
     for text in questions:
         started = time.perf_counter()
         response = answer_question(text, pipeline=pipeline)
         seconds = time.perf_counter() - started
         console.rule(f"[bold]{text}")
         console.print(Panel(response.answer, title="Answer", title_align="left"))
-        if response.supporting_chunks:
-            table = Table("Chunk", "PDF page", "Printed", "Relevance", "Verified quote")
-            for chunk in response.supporting_chunks:
-                table.add_row(
-                    chunk.chunk_id,
-                    str(chunk.page),
-                    chunk.printed_page or "",
-                    f"{chunk.relevance:.2f}",
-                    chunk.quote,
-                )
-            console.print(table)
-        if response.uncertainty:
-            console.print(f"[italic]Uncertainty:[/italic] {response.uncertainty}")
-        confidence = response.confidence
-        console.print(
-            f"Confidence: {confidence.label} ({confidence.score:.2f}) · "
-            f"answerable: {response.answerable} · {seconds:.1f} s · trace {response.trace_id}"
-        )
+        _print_evidence(response, seconds)
+
+
+CHAT_HELP = (
+    "Ask about [italic]Principles of Public Health[/italic]. Follow-up questions use the "
+    "conversation so far. Type [bold]/new[/bold] to start over, [bold]/exit[/bold] (or Ctrl-D) "
+    "to quit."
+)
+_STAGES = {
+    "checking": "checking your question",
+    "searching": "searching the book",
+    "writing": "writing the answer",
+}
+
+
+class _ConsoleSink:
+    """Streams an answer to the terminal: stage messages, then the text as it is written."""
+
+    def __init__(self) -> None:
+        self.streamed = ""
+
+    def status(self, stage: str) -> None:
+        console.print(f"[dim]… {_STAGES.get(stage, stage)}[/dim]")
+
+    def text(self, piece: str) -> None:
+        if not self.streamed:
+            console.print("[bold]Assistant:[/bold] ", end="")
+        self.streamed += piece
+        console.print(piece, end="", soft_wrap=True, markup=False, highlight=False)
+
+    def reset(self) -> None:
+        console.print("\n[dim]… the quotes didn't check out; writing the answer again[/dim]")
+        self.streamed = ""
+
+
+@app.command()
+def chat(
+    index_version: str | None = typer.Option(
+        None, help="Chat with this published version (e.g. a staged one) instead of the live."
+    ),
+) -> None:
+    """Interactive chat in the terminal. Follow-up questions keep the conversation (the last
+    exchanges are used to rewrite them), like the chat UI and `POST /api/v1/chat`."""
+    import time
+
+    from answer_engine.rewrite import ChatTurn
+
+    pipeline = _open_pipeline(index_version)
+    history: list[ChatTurn] = []
+    console.print(CHAT_HELP)
+    while True:
+        try:
+            text = console.input("\n[bold]You:[/bold] ").strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print()
+            break
+        if not text:
+            continue
+        if text.lower() in ("/exit", "/quit", "exit", "quit"):
+            break
+        if text.lower() == "/new":
+            history.clear()
+            console.print("[dim]New conversation.[/dim]")
+            continue
+        sink = _ConsoleSink()
+        started = time.perf_counter()
+        response = pipeline.answer(text, history, sink=sink)
+        seconds = time.perf_counter() - started
+        if sink.streamed != response.answer:  # not streamed, or changed after checking
+            prefix = "\n" if sink.streamed else ""
+            console.print(f"{prefix}[bold]Assistant:[/bold] ", end="")
+            console.print(response.answer, markup=False, highlight=False)
+        else:
+            console.print()
+        _print_evidence(response, seconds)
+        history += [
+            ChatTurn(role="user", content=text),
+            ChatTurn(role="assistant", content=response.answer),
+        ]
 
 
 @eval_app.command("golden")

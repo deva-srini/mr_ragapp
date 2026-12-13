@@ -130,10 +130,17 @@ Cohere in `.env` (see `.env.example`).
 uv sync --all-extras                                    # `ingest` extra: Docling, PyTorch (CPU)
 uv run ragapp ingest run principles_of_public_health    # OCR → index; waits for review
 uv run ragapp ingest approve <run_id>                   # make it the live index
-uv run ragapp ask "How does the book describe the importance of pure air?"
+uv run ragapp ask "How does the book describe the importance of pure air?"   # one question
 uv run ragapp ask --acceptance                          # AQ1–AQ3
+uv run ragapp chat                                      # interactive, with follow-up questions
 uv run ragapp serve                                     # chat UI at http://127.0.0.1:8000
 ```
+
+`ragapp chat` keeps the conversation: each follow-up ("What if it gets cold?") is rewritten into a
+standalone question from the last exchanges before searching, just like the chat UI. The answer
+streams as it is written, followed by its verified quotes, pages and confidence. Type `/new` to
+start over and `/exit` (or Ctrl-D) to quit. Follow-ups also work over HTTP with `POST /api/v1/chat`
+and the returned `session_id`.
 
 From Python:
 

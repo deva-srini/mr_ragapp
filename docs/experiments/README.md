@@ -1,0 +1,27 @@
+# Experiment log
+
+Every experiment, measured check and data-driven decision about the assistant's configuration,
+in the order it happened. Each row links to its write-up. Raw runs live in
+`experiments/experiments.db` (local; spec §9.1). The process (pre-registered decision rule,
+paired bootstrap) is in spec §9.2.
+
+| Id | Date | Question | What was compared | Result | Decision (who) | Write-up |
+|---|---|---|---|---|---|---|
+| S1 | 2026-12-13 | Do Docling + RapidOCR handle this book's scanned pages? | RapidOCR scale 1.0 vs 2.0 on 6 hard pages; word agreement with a second OCR | ≥ 0.96 word agreement; side-notes, page labels and figures need extra rules | Go with Docling + RapidOCR, with five adjustments (lead; author reviewed) | [spike-ocr.md](spike-ocr.md) |
+| C1 | 2026-12-13 | Do the acceptance questions retrieve their evidence? (T10) | Live index, Cohere search + rerank, top 6 | AQ1, AQ2 in the top 6; AQ3's p. 54 evidence at rank 8 | `final_k` 6 → 8 (author) | spec v2.2, `skills.md` #24–25 |
+| C2 | 2026-12-13 | Does Cohere rerank score each document independently of the others in the request? | Same query and document in two different batches | Identical score (0.911188) | Rerank each (strategy, query) once over all candidates and cache per pair (lead) | E2 doc, Inputs |
+| E2 | 2026-12-13 | Which chunking strategy and search type (vector, keyword, hybrid and its weight)? | 6 chunkings × {dense, BM25, RRF, weighted 0.3/0.5/0.7} × pool {20, 40} = 72 configurations, 57 golden turns, 106 quotes | Best: hierarchical + weighted 0.7 + pool 20, quote recall@8 0.955 (4,316 tokens); current section + dense 0.915 (3,689 tokens); difference within noise (CI −0.091 to +0.004) | Pre-registered rule: keep section + dense (tie → simpler). **Author override: hierarchical + weighted 0.7 + pool 20**, for the higher measured recall | [E2-chunking-and-search.md](E2-chunking-and-search.md) |
+| C3 | 2026-12-13 | Is Haiku fast enough for the input guard and query rewrite? (T12) | Live Haiku on 24 golden turns + C12 rewrite | Guard p50 1.0 s; rewrite p50 1.36 s; C12 rewrite correct but 1.1–1.7 s | Rewrite deadline 1.5 → 2.5 s (author) | spec v2.4, `skills.md` #29 |
+| C4 | 2026-12-13 | Does the input guard route the golden security turns correctly? (T12) | C15–C19 + normal turns, `guard_input.v1` | 23/24; C18.2 wrongly blocked (earlier poison request); after a prompt fix 7/7 on re-run | Prompt fix "classify only the message" (lead) | `skills.md` #29 |
+| C5 | 2026-12-13 | Do answers keep their key quotes? (T11) | 40-word quote limit: drop vs shorten | Dropping lost AQ1's key 53-word quote | Shorten matched quotes to 40 words + "…" (lead; spec v2.4) | `skills.md` #28 |
+| C6 | 2026-12-13 | Is end-to-end latency within the ≤ 6 s target? | Full pipeline on AQ1–AQ3 | 9.4, 9.8, 12.0 s; Sonnet generation is the largest share | Stream answers (moved from V2) (author) | spec v2.5, `skills.md` #31 |
+
+## Planned
+
+| Id | Question | Status |
+|---|---|---|
+| E1 | OCR engine and pre-processing, measured against the Gutenberg text (CER/WER) | P1 |
+| E2 re-run | Same grid on the author-verified golden set | after golden verification |
+| E3 | Remaining retrieval settings (final-k, reflection rounds) and confidence weights | P1 |
+| E4 | Input guardrail prompt variants | P1 |
+| E5 | Generation prompt and model variants | P1 |

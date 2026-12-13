@@ -151,3 +151,14 @@ changes in `config/default.yaml` or the production path.
 - **Re-run after verification.** If `hierarchical` then wins by an interval that excludes 0, it
   replaces `section` in a new index version. That run takes minutes, since all costs are cached.
 - **End-to-end check still to come.** The faithfulness check runs with the smoke eval (T15).
+
+## Author decision (after the run)
+
+The author chose to put the **leader** live: `hierarchical` chunks + weighted hybrid 0.7 + pool 20
+(spec v2.5, D-23). That is the highest measured quote recall (0.955, against 0.915 today) at
+about 17% more tokens.
+
+This overrides the pre-registered tie rule, which picked the simpler current configuration
+because the difference was within noise. The rule's result is kept above unchanged, and the
+override is recorded here and in the [experiment log](README.md). The E2 re-run on the verified
+golden set decides whether the choice holds.

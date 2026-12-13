@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.4
+Version: 2.5
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -328,7 +328,7 @@ Chroma metadata (flat scalars; list fields stored as JSON arrays):
 | `content_hash` | str | sha256 of the chunk's body (figure chunks: caption + description) |
 | `ocr_engine`, `parser` | str | |
 
-Parents of the `hierarchical` strategy live in a sibling collection `<collection>__parents` in the same local Chroma directory (fetched by id, not searched).
+**Live strategy (v2.5): `hierarchical`.** Children (≈ 150 tokens) and figure chunks are embedded and searched in the collection named after the `doc_id`. Parents (≤ 1,500 tokens, `chunk_level: parent`, ids ending `_P`) live in a sibling collection `<doc_id>__parents` in the same Chroma directory, fetched by id and never searched (they carry a 1-dimensional placeholder vector because Chroma requires one). Children carry `parent_id`. Sonnet metadata (summary, keywords, questions) is generated for parents only, since parents are what the model and the user see. `chunks/hierarchical.jsonl` holds children, figure chunks and parents.
 
 ### 5.7 Local Chroma, index versions and activation [D-19]
 
@@ -461,6 +461,7 @@ t0 ─┬─► [1] input guardrail (rules + Haiku) ─────────�
 ```
 
 - The input guardrail and the query rewrite start **at the same time**; retrieval waits for both, and a block cancels the rest. So the guardrail adds no latency unless it is slower than the rewrite.
+- **Answers stream (v2.5, D-24).** Measured end-to-end time without streaming was 9.4–12.0 s on AQ1–AQ3 (experiment log C6), with Sonnet generation the largest share. The chat UI uses the streaming endpoint (§6.9): it shows a progress state during steps [1]–[3], then the answer text as Sonnet writes it. Citations are verified and the output guardrail runs when generation ends; the final event carries the authoritative answer, which replaces the streamed text if a retry, the fallback or a safety note changed it.
 - Memory condensation and metric writes run **after the response is sent** (FastAPI background tasks).
 
 Latency budget (estimates, confirmed in traces):
@@ -495,7 +496,9 @@ Experiment E4 (§9) tunes the guardrail prompt on the security and routing golde
 
 ### 6.4 [3] Retrieve and reflect [R]
 
-**Search type:** `dense` (Cohere vectors), chosen by E2 ([results](../experiments/E2-chunking-and-search.md)): keyword search alone was clearly worse, and hybrid fusion (RRF, or weighted 0.3/0.5/0.7) gave no gain distinguishable from noise. BM25 and both fusion methods stay in `answer_engine/lexical.py` for re-runs; production does not use them. Candidate pool `retrieval.top_k` = 20.
+**Search type (v2.5): hybrid, weighted.** Per (sub-)query and document index: Cohere vector search over the children (top `retrieval.fusion_depth` = 100) and BM25 keyword search over the same children (built in memory from the index when it is loaded; `answer_engine/lexical.py`); both score lists min-max normalised over their own top 100 and combined as `0.7 · vector + 0.3 · keyword` (`retrieval.dense_weight`); the best `retrieval.top_k` = 20 become candidates. Candidates from all queries and indexes are reranked once by Cohere; the top `final_k` = 8 children are replaced by their parents (de-duplicated, best first; figure chunks stay as they are), and the parents are the context for generation.
+
+Chosen by the author from E2 ([results](../experiments/E2-chunking-and-search.md)): the highest measured quote recall@8 (0.955 vs 0.915 for `section` + dense) at ~17% more tokens. Under the pre-registered rule the difference counted as a tie (95% interval −0.091 to +0.004), so this overrides the rule's simplicity preference (D-23); it is re-checked when E2 is re-run on the verified golden set.
 
 Each round: top-k candidates per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents, on the rebuilt embedded text) → top 8 (`retrieval.final_k`; 6 left an AQ3 evidence page at rank 8, T10) (for `hierarchical`, swap children for their parents after reranking).
 **Sufficiency check (Haiku)** → `{sufficient, missing, next_query}` — skipped when the top rerank score ≥ 0.80.
@@ -576,6 +579,18 @@ All under `/api/v1`; OpenAPI at `/docs`.
 `/ask` also returns `answerable` (false when the book doesn't cover the question) and `blocked_reason` (the route, e.g. `block_injection`, when a fixed reply was sent).
 
 `ChatResponse` = same fields + `session_id`, `message_id`.
+
+**Streaming (v2.5):** `POST /api/v1/chat/stream` takes the same body as `/chat` and returns Server-Sent Events:
+
+| Event | Data | When |
+|---|---|---|
+| `status` | `{"stage": "checking" \| "searching" \| "writing"}` | as each step starts |
+| `delta` | `{"text": "…"}` | pieces of the answer text as Sonnet writes them |
+| `reset` | `{}` | the streamed text is discarded (a retry after failed citations) |
+| `done` | a full `ChatResponse` | always last on success; authoritative (verified citations, final text) |
+| `error` | `{"message": "…", "status": 429 \| 500 \| …}` | instead of `done` |
+
+A blocked message sends `done` straight away with the fixed reply. `/ask` and `/chat` stay non-streaming for scripts and the evaluation.
 
 ```python
 from answer_engine import answer_question
@@ -960,6 +975,8 @@ async def retrieve_with_reflection(
 | D-20 | One ingestion workflow per document: generic base pipeline + YAML profile + optional subclass overrides | approved |
 | D-21 | One index per document with its own active pointer; the API searches all active indexes and reranks once | approved |
 | D-22 | Chunking and search type (incl. hybrid and its weight) chosen together by experiment E2 in P0 | approved |
+| D-23 | Live retrieval: `hierarchical` chunks + hybrid weighted 0.7 + pool 20 — the best E2 score, chosen by the author over the pre-registered tie rule; re-checked on the verified golden set | approved |
+| D-24 | Stream answers over SSE in P0 (moved from V2) because measured latency was 9.4–12 s | approved |
 
 ---
 
@@ -1038,7 +1055,6 @@ async def retrieve_with_reflection(
 
 - Authentication and per-user history across devices.
 - User document upload; languages other than English.
-- Streaming answers (SSE) — would cut *perceived* latency; first candidate for V2.
 - Judge ↔ human alignment process.
 - Langfuse prompt management.
 - **Semantic cache** (moved out of V1 in 0.3). Design notes kept for V2: exact-match layer + semantic layer on the standalone-query embedding, writes in a background task, keyed by `index_version` + `prompt_version`, invalidated on activation. Options compared in 0.2: in-process NumPy (< 1 ms), Redis 8 vector sets on Fly (1–3 ms), Upstash Vector (10–50 ms); Fly's Upstash Redis has no vector search.
@@ -1100,3 +1116,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.2 | 2026-12-13 | Chunk parts stored once: Chroma document = body (the book's words), embedded text rebuilt from parts, list metadata as JSON, figure captions and descriptions as separate fields; quotes checked only against the book's words; context format for generation; `final_k` 6 → 8 (§5.6, §6.4, §6.5) |
 | 2.3 | 2026-12-13 | Experiment E2 moved into P0 and widened to a grid of chunking × search type: hybrid search (BM25 + vectors, RRF or weighted) is a candidate now instead of V2; primary metric quote recall@8 (page recall rewards long chunks); E3 keeps the remaining retrieval settings (§5.5, §6.4, §9, §18, §20, D-22) |
 | 2.4 | 2026-12-13 | E2 decided: `section` chunks + dense search + pool 20 stay (tied with the best, simplest; hybrid gave no measurable gain). T11/T12 as built: quote-matching rules and 40-word shortening; rewrite deadline 1.5 → 2.5 s; output-classifier failure keeps the answer with a safety note; `too_long` rule; `/ask` adds `answerable` and `blocked_reason` (§6.2, §6.3, §6.4, §6.5, §6.8, §6.9) |
+| 2.5 | 2026-12-13 | Author decisions: live retrieval switches to `hierarchical` chunks + hybrid (0.7 vector / 0.3 BM25) + pool 20 (best E2 score; overrides the tie rule, D-23); answers stream over SSE (`/chat/stream`, moved from V2, D-24); experiment log `docs/experiments/README.md` (§5.6, §6.1, §6.4, §6.9, §18) |

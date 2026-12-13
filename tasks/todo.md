@@ -84,8 +84,8 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - SQLite helper that creates tables from DDL.
 - `MetricsCollector` with `record()`, `timer()` and a rich summary.
 **Acceptance criteria:**
-- [ ] put/get/list/exists work on the `local` backend. The `tigris` backend is covered by a `live`-marked test.
-- [ ] Adding a metric takes one `metrics.record(...)` line. The summary prints a stage timing table.
+- [x] put/get/list/exists work on the `local` backend. The `tigris` backend is covered by a `live`-marked test.
+- [x] Adding a metric takes one `metrics.record(...)` line. The summary prints a stage timing table.
 **Verification:** `uv run pytest -q tests/unit/core`
 **Dependencies:** T1
 **Files:** `src/core/storage/{object_store.py,sqlite.py}`, `src/core/metrics.py`, `tests/unit/core/test_storage.py`, `tests/unit/core/test_metrics.py`

@@ -4,6 +4,8 @@
 
 env: dev
 data_dir: data
+# local: object store mirrored under data/bucket/; tigris: the bucket named by BUCKET_NAME
+storage_backend: local
 
 models:
   answer: claude-sonnet-5-5

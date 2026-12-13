@@ -50,6 +50,8 @@ class Settings(BaseSettings):
 
     env: Env = "dev"
     data_dir: Path = Path("data")
+    storage_backend: Literal["local", "tigris"] = "local"
+    bucket_name: str | None = None
     models: ModelSettings = ModelSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
     limits: LimitSettings = LimitSettings()

@@ -66,7 +66,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [ ] **Checkpoint A**
 
 ### Phase 2 — Ingestion (PDF → local Chroma)
-- [ ] T4 Core storage: ObjectStore (local, tigris), SQLite helper, metrics collector
+- [x] T4 Core storage: ObjectStore (local, tigris), SQLite helper, metrics collector
 - [ ] T5 Page images + OCR → `ParsedPage` per page (Prefect flow skeleton)
 - [ ] T6 Cleaning and structure → `document.md` / blocks
 - [ ] T7 Figures: crop, caption, link, Sonnet description

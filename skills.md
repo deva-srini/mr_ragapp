@@ -240,3 +240,17 @@ corrected by hand.
   fixed and re-checked; measured no horizontal page scroll at 360 px (iframe test).
 - **Corrections / decisions:** diagrams generated once by a throwaway script; future edits go
   to the HTML directly. Diagrams describe P0, with later parts marked P1.
+
+### 15. T4 — object store, SQLite helper, metrics collector — 2026-12-13
+
+- **Goal:** the storage and metrics building blocks every pipeline stage uses.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "go ahead with t19 and phase 2".
+- **AI output:** `core/storage/object_store.py` (`ObjectStore` protocol; `LocalObjectStore`
+  mirroring the bucket layout; `TigrisObjectStore` on boto3; key validation against path
+  escape; `make_object_store` from settings), `core/storage/sqlite.py` (connect + idempotent
+  DDL, WAL, commit/rollback), `core/metrics.py` (`record`, `timer` that also counts errors,
+  `persist`, rich summary); settings `storage_backend`, `bucket_name`; boto3 dependency.
+- **Validation:** 15 new tests written first (failed on import, then pass); ruff and pyright
+  clean. The Tigris test is `live`-marked and was not run: the bucket is created in T16.
+- **Corrections / decisions:** none.

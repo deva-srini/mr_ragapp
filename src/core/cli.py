@@ -1,5 +1,7 @@
 """`ragapp` command line. Module command groups are attached here as they are built."""
 
+from pathlib import Path
+
 import typer
 from rich.console import Console
 
@@ -35,3 +37,14 @@ def serve(
 def config_show() -> None:
     """Print the resolved settings; secrets are masked."""
     console.print_json(load_settings().model_dump_json())
+
+
+@ingest_app.command("run")
+def ingest_run(
+    source: Path = typer.Option(..., exists=True, dir_okay=False, help="Path to the source PDF."),
+) -> None:
+    """OCR the PDF and store parsed pages (needs the `ingest` extra)."""
+    from ingestion.flow import ingest_flow  # imported lazily: the API image has no Docling
+
+    run_id = ingest_flow(source)
+    console.print(f"Run [bold]{run_id}[/bold] finished.")

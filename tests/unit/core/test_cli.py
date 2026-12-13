@@ -21,3 +21,9 @@ def test_config_show_masks_secrets(monkeypatch) -> None:
     assert result.exit_code == 0
     assert "claude-sonnet-5-5" in result.output
     assert "sk-should-not-print" not in result.output
+
+
+def test_ingest_run_requires_an_existing_source(tmp_path) -> None:
+    result = runner.invoke(app, ["ingest", "run", "--source", str(tmp_path / "missing.pdf")])
+
+    assert result.exit_code != 0

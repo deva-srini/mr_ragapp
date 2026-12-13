@@ -254,3 +254,21 @@ corrected by hand.
 - **Validation:** 15 new tests written first (failed on import, then pass); ruff and pyright
   clean. The Tigris test is `live`-marked and was not run: the bucket is created in T16.
 - **Corrections / decisions:** none.
+
+### 16. T5 — page images and OCR into ParsedPage — 2026-12-13
+
+- **Goal:** first ingestion slice: PDF → page scans → Docling layout + RapidOCR → one
+  `ParsedPage` per page, inside a Prefect flow with run history and metrics.
+- **Tools / models:** Claude Code (Opus 5.5); Docling + RapidOCR; Prefect 3.
+- **Key prompts:** "go ahead with t19 and phase 2".
+- **AI output:** `core/models.py` (`BBox`, `LayoutItem`, `ParsedPage`), `ingestion/pages.py`
+  (doc id/version, embedded JPEG per page), `ingestion/ocr.py` (converter with spike settings,
+  layout items per page in top-left coordinates, picture crops), `ingestion/flow.py`
+  (`run_ingestion`, `ingest_flow`, `runs` table, metrics), `ragapp ingest run`; Prefect and
+  pypdf added to the `ingest` extra; 5-page fixture PDF cut from the book.
+- **Validation:** tests first (failed on import); 33 pass incl. real OCR on the fixture; full
+  book via the Prefect flow: 123 pages, 1,326 layout items, 99 pictures, OCR 197 s on a laptop.
+- **Corrections / decisions:** pyright flagged imports from Docling re-export modules → import
+  from the defining modules; ruff B008 relaxed for `typer.Option` (Typer's own pattern). Steps
+  are plain functions timed by the metrics collector; Prefect tasks with retries come with the
+  API-calling stages (T7–T9).

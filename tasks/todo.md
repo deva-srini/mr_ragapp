@@ -96,9 +96,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Prefect flow `ingest run` with tasks: `resolve_source` → `extract_page_images` (embedded JPEG per page) → `ocr_pages` (Docling + RapidOCR, settings from T2) → store `pages/<n>.{png,json}`.
 - Records `ingestion.db` `runs` and per-page quality.
 **Acceptance criteria:**
-- [ ] `uv run ragapp ingest run --source raw/principles_of_public_health.pdf` produces 123 `ParsedPage` JSON files plus page images under `data/parsed/<doc_id>/<doc_version>/`.
-- [ ] `doc_version` = sha256(PDF)[:12]. The run row and per-stage timings are stored and printed.
-- [ ] A fixture of 5 real page images runs through the flow in an integration test.
+- [x] `uv run ragapp ingest run --source raw/principles_of_public_health.pdf` produces 123 `ParsedPage` JSON files plus page images under `data/bucket/parsed/<doc_id>/<doc_version>/`.
+- [x] `doc_version` = sha256(PDF)[:12]. The run row and per-stage timings are stored and printed.
+- [x] A fixture of 5 real page images runs through the flow in an integration test.
 **Verification:** `uv run pytest -q tests/integration/test_ingest_pages.py` · run on the full PDF
 **Dependencies:** T2, T4
 **Files:** `src/ingestion/{flow.py,pages.py,ocr.py}`, `src/core/models.py`, `tests/integration/test_ingest_pages.py`

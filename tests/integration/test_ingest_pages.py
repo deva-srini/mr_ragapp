@@ -1,0 +1,79 @@
+"""Runs the real OCR (Docling + RapidOCR, local models) on 5 real pages.
+
+Needs the `ingest` extra.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("docling")
+
+from core.config import Settings
+from core.models import ParsedPage
+from core.storage.object_store import LocalObjectStore
+from core.storage.sqlite import connect
+from ingestion.flow import INGESTION_DDL, run_ingestion
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "pdf" / "sample_pages_6_8_22_40_83.pdf"
+
+
+@pytest.fixture(scope="module")
+def ingested(tmp_path_factory: pytest.TempPathFactory) -> tuple[Settings, str]:
+    data_dir = tmp_path_factory.mktemp("data")
+    settings = Settings(data_dir=data_dir)
+    run_id = run_ingestion(FIXTURE, settings)
+    return settings, run_id
+
+
+def load_pages(settings: Settings) -> list[ParsedPage]:
+    store = LocalObjectStore(settings.data_dir / "bucket")
+    keys = [k for k in store.list("parsed/") if k.endswith(".json") and "/pages/" in k]
+    return [ParsedPage.model_validate_json(store.get_bytes(k)) for k in keys]
+
+
+def test_one_parsed_page_and_image_per_pdf_page(ingested: tuple[Settings, str]) -> None:
+    settings, _ = ingested
+    pages = load_pages(settings)
+    store = LocalObjectStore(settings.data_dir / "bucket")
+
+    assert [p.pdf_page for p in pages] == [1, 2, 3, 4, 5]
+    assert all(store.exists(p.image_key) for p in pages)
+    assert all(p.doc_id == "sample_pages_6_8_22_40_83" for p in pages)
+
+
+def test_layout_items_keep_headings_text_and_picture_crops(ingested: tuple[Settings, str]) -> None:
+    settings, _ = ingested
+    chapter_one = load_pages(settings)[1]  # PDF page 8 of the book
+    store = LocalObjectStore(settings.data_dir / "bucket")
+
+    headings = [i.text for i in chapter_one.items if i.label == "section_header"]
+    assert "CHAPTER I" in headings
+    assert any("three principal ways" in i.text for i in chapter_one.items)
+    pictures = [i for i in chapter_one.items if i.label == "picture"]
+    assert len(pictures) == 2
+    assert all(i.image_key and store.exists(i.image_key) for i in pictures)
+    # top-left origin: the chapter heading sits above the body text
+    body = next(i for i in chapter_one.items if "three principal ways" in i.text)
+    heading = next(i for i in chapter_one.items if i.text == "CHAPTER I")
+    assert heading.bbox.top < body.bbox.top
+
+
+def test_run_and_metrics_are_recorded(ingested: tuple[Settings, str]) -> None:
+    settings, run_id = ingested
+
+    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+        run = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        stages = {
+            r["stage"]
+            for r in conn.execute(
+                "SELECT stage FROM stage_metrics WHERE run_id = ? AND name = 'duration_s'",
+                (run_id,),
+            )
+        }
+
+    assert run["status"] == "succeeded"
+    assert run["doc_version"]
+    assert {"source", "pages", "ocr"} <= stages
+    assert json.loads(run["summary"])["pages_total"] == 5

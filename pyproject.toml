@@ -21,6 +21,8 @@ ragapp = "core.cli:app"
 [project.optional-dependencies]
 ingest = [
     "docling-slim[convert-core,feat-ocr-rapidocr-onnx,format-pdf,models-local]==2.158.0",
+    "prefect>=3.1,<4",
+    "pypdf>=5.1",
 ]
 
 [dependency-groups]
@@ -54,6 +56,9 @@ extend-exclude = ["docs", "tasks", "eval", "*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.pyright]
 pythonVersion = "3.12"

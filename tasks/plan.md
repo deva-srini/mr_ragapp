@@ -73,10 +73,10 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T8 `section` chunking + chunk schema + Sonnet metadata
 - [x] T9 Embeddings, index version, snapshot, review + activate
 - [x] T9b Per-document workflows (base pipeline + profile + subclass) and per-document indexes — spec v2.0
-- [ ] **Checkpoint B**
+- [x] **Checkpoint B**
 
 ### Phase 3 — Answer engine
-- [ ] T10 Retriever + rerank + index loader
+- [~] T10 Retriever + rerank + index loader (AQ3 page 54 open)
 - [ ] T11 Grounded generation, citation verifier, `answer_question()`, `ragapp ask`
 - [ ] T12 Input/output guardrails + query rewrite (Haiku, parallel)
 - [ ] T13 FastAPI: `/ask`, `/chat`, sessions, evidence endpoints, rate limit + spend cap

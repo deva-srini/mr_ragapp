@@ -35,6 +35,49 @@ def serve(
     uvicorn.run("answer_engine.api:create_app", factory=True, host=host, port=port, reload=reload)
 
 
+@app.command()
+def search(
+    query: str,
+    k: int | None = typer.Option(None, help="How many chunks to show. Default: retrieval.final_k."),
+    index_version: str | None = typer.Option(
+        None, help="Search this published version (e.g. a staged one) instead of the live indexes."
+    ),
+) -> None:
+    """Show the chunks retrieval finds for a question, after reranking (debugging aid)."""
+    from rich.table import Table
+
+    from answer_engine.index_loader import FixedIndexes, IndexLoader
+    from answer_engine.retrieve import IndexSource, retriever_from_settings
+
+    settings = load_settings()
+    if k:
+        settings.retrieval.final_k = k
+    loader = IndexLoader(settings)
+    if index_version:
+        source: IndexSource = FixedIndexes((loader.open_version(index_version),))
+    else:
+        loader.refresh()
+        source = loader
+    if not source.current():
+        console.print("No live index. Approve an ingestion run first (ragapp ingest approve).")
+        raise typer.Exit(1)
+    results = retriever_from_settings(settings, source).retrieve(query)
+    table = Table("#", "Score", "Chunk", "PDF pages", "Section", "Start of text")
+    for rank, chunk in enumerate(results, start=1):
+        meta = chunk.metadata
+        pages = f"{meta.get('pdf_page_start')}-{meta.get('pdf_page_end')}"
+        body = chunk.text.split("\n\n", 1)[-1].replace("\n", " ")
+        table.add_row(
+            str(rank),
+            f"{chunk.score:.2f}",
+            chunk.chunk_id,
+            pages,
+            meta.get("heading_path", ""),
+            body[:70],
+        )
+    console.print(table)
+
+
 @config_app.command("show")
 def config_show() -> None:
     """Print the resolved settings; secrets are masked."""

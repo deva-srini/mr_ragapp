@@ -179,8 +179,8 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 **Scope:** L (one session; mostly moving constants, behaviour unchanged for this book)
 
 ### Checkpoint B
-- [ ] Full ingestion of the real PDF is approved. Chunk count, cost and timings are printed and recorded in `skills.md`.
-- [ ] Spot-check with the author: the chunks for pages 8, 33–36 and 40 read cleanly.
+- [x] Full ingestion of the real PDF is approved. Chunk count, cost and timings are printed and recorded in `skills.md`.
+- [x] Spot-check with the author: the chunks for pages 8, 33–36 and 40 read cleanly.
 
 ---
 
@@ -192,8 +192,8 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - `IndexLoader` reads every `state/active/<doc_id>.json`, downloads and verifies each snapshot, opens it read-only and swaps it atomically. It polls every 60 s and is triggered by `/admin/reload`.
 - A debug command, `ragapp search "<q>"`, prints the ranked chunks.
 **Acceptance criteria:**
-- [ ] For the AQ1, AQ2 and AQ3 questions, the evidence pages from the golden set (8; 33–36; 8/52/54) appear in the top 6.
-- [ ] A swap during a query doesn't fail the query (tested with two fixture snapshots).
+- [ ] For the AQ1, AQ2 and AQ3 questions, the evidence pages from the golden set (8; 33–36; 8/52/54) appear in the top 6. *(AQ1, AQ2 met; AQ3: pages 8 and 52 in the top 6, page 54 ranks 8th; open decision)*
+- [x] A swap during a query doesn't fail the query (tested with two fixture snapshots).
 **Verification:** `uv run pytest -q tests/unit/answer_engine/test_retrieve.py tests/integration/test_index_loader.py` · `ragapp search` on AQ1–AQ3
 **Dependencies:** T9b
 **Files:** `src/answer_engine/{retrieve.py,index_loader.py}`, `src/core/cli.py`, tests (2)

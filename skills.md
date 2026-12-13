@@ -423,3 +423,28 @@ corrected by hand.
   are generic), so the spec went to v2.1 to say what was built. The old pending run
   `20261213091529-4c8747` uses the old layout; the author should reject it and review the new
   run `20261213115300-065f29`.
+
+### 24. Checkpoint B and T10 — retrieval across document indexes — 2026-12-13
+
+- **Goal:** close Checkpoint B; build the index loader, retriever with Cohere rerank and
+  `ragapp search`.
+- **Tools / models:** Claude Code (Opus 5.5); Cohere `embed-v4.0` (search_query) and
+  `rerank-v3.5`; local Chroma.
+- **Key prompts:** "approved, go ahead with T10"; "Also cleared old index and approved new one".
+- **AI output:** `answer_engine/index_loader.py` (reads every `state/active/<doc_id>.json`,
+  downloads and sha256-checks snapshots into the API's own data folder, swaps an immutable tuple,
+  keeps the old index when a new one fails, background polling, `open_version` for staged
+  checks); `answer_engine/retrieve.py` (`Retriever`: top-k per (sub-)query per index, de-duplicate
+  by doc and chunk, one rerank over all documents, skips indexes built with another embedding
+  model; Cohere embedder and reranker); CLI `ragapp search "<q>" [--k] [--index-version]`.
+- **Validation:** tests first: 5 retriever unit tests with fakes, 5 loader integration tests with
+  real snapshots (separate ingest and API folders, corrupt snapshot refused, 10 live swaps under 4
+  querying threads with no failures, pointer removal, staged version opened without going live).
+  103 unit + loader tests pass; ruff, pyright clean. Real index: AQ1 → p. 8 chunk first (0.85);
+  AQ2 → six chunks, all from pp. 33–36; AQ3 → pp. 8 and 52 in the top 6, but the p. 54 chunk
+  ("Disease germs get into our bodies in three principal ways") ranks 8th, so that acceptance
+  criterion is not met yet.
+- **Corrections / decisions:** Claude first read the author's "approved" (of the T9b work) as the
+  index approval and reported that it had not registered; clarified in chat, the author then ran
+  reject/approve. Open for the author: how to handle AQ3's page 54, and whether chunk `body` goes
+  into Chroma metadata for quote checks in T11 (a §5.6 change).

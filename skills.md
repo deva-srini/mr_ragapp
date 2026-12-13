@@ -129,3 +129,25 @@ corrected by hand.
 - **Validation:** grep for leftover review-draft wording; manual read of headers and tables.
 - **Corrections / decisions:** the AI had missed the project `CLAUDE.md` rules during drafts
   0.1–0.5; they were applied at lock time, and the drafts were not committed per version.
+
+### 09. P0 implementation plan — 2026-12-13
+
+- **Goal:** break the locked spec's P0 slice into small, verifiable tasks.
+- **Tools / models:** Claude Code (Opus 5.5) with the planning-and-task-breakdown skill.
+- **Key prompts:** "defaults" (approve the spec and move on to planning).
+- **AI output:** `tasks/plan.md` (P0 scope, decisions, dependency graph, risks) and
+  `tasks/todo.md` (18 tasks in 4 phases with acceptance criteria, verification and 4 checkpoints).
+- **Validation:** reviewed by the author; the three open questions approved as proposed.
+- **Corrections / decisions:** open questions for the author: own Opus judge instead of RAGAS
+  for the P0 smoke eval; ingestion runs locally in P0; figure descriptions and chunk metadata in P0.
+
+### 10. Visual style rule — 2026-12-13
+
+- **Goal:** give all visual outputs (HTML, diagrams, UI) a consistent, Munich Re-style look.
+- **Tools / models:** Claude Code (Opus 5.5), Firecrawl MCP (branding extraction)
+- **Key prompts:** "When creating visual elements like html files, use munich re theme - possibly."
+- **AI output:** "Visual style" section in `CLAUDE.md`, with a colour palette and typography
+  extracted from munichre.com using Firecrawl's branding scrape.
+- **Validation:** manual review by the author.
+- **Corrections / decisions:** the theme borrows colours and typography only, with no logo or
+  wording that suggests an official Munich Re product.

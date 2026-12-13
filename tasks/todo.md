@@ -1,0 +1,286 @@
+# P0 Tasks
+
+Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
+
+**Definition of done (every task):**
+- the task's acceptance criteria are met;
+- the change has been run, not only type-checked;
+- new behaviour has tests that fail without it;
+- `uv run ruff check .`, `uv run pyright` and `uv run pytest -q` all pass;
+- no paid API calls happen in default tests;
+- there is a `skills.md` entry for the task.
+
+---
+
+## Phase 1 — Foundation and early risks
+
+### T1: Project scaffold, config, CLI root
+**Description:** Create the uv project with the flat `src/` packages, tooling config, settings loader and the `ragapp` typer CLI. The CLI has empty `ingest`, `ask`, `serve` and `eval` command groups.
+**Acceptance criteria:**
+- [ ] `uv sync --all-extras` works. `uv run ragapp --help` lists the command groups.
+- [ ] Settings load from `config/default.yaml` + env/.env via pydantic-settings. `.env.example` lists the P0 variables.
+- [ ] `.gitignore` covers `.env`, `data/`, `experiments/`.
+**Verification:** `uv run pytest -q` (settings test) · `uv run ruff check .` · `uv run pyright`
+**Dependencies:** none
+**Files:** `pyproject.toml`, `src/core/{config.py,cli.py}`, `config/default.yaml`, `.env.example`, `tests/unit/core/test_config.py`
+**Scope:** M
+
+### T2: OCR spike on the hard pages
+**Description:** Run Docling (standard pipeline, RapidOCR, 2× upscale) on PDF pages 6 (TOC), 8 (two figures + side-notes), 21–22 (figures beside text), 40 (figure + boxed side-notes) and 83 (chart figure). Record what comes out. This is a throwaway script, not product code.
+**Acceptance criteria:**
+- [ ] `docs/experiments/spike-ocr.md` records, per page: text quality by eye, whether side-notes come out as separate blocks, whether figures and captions are detected, header/footer handling, and seconds/page.
+- [ ] A go / adjust decision is written down, e.g. "side-notes need a position rule in T6" or "switch to Tesseract".
+**Verification:** Manual: compare the output with the page images.
+**Dependencies:** T1
+**Files:** `scripts/spike_ocr.py`, `docs/experiments/spike-ocr.md`
+**Scope:** S
+
+### T3: Walking-skeleton deploy to Fly
+**Description:** Minimal FastAPI app with `/healthz` and a placeholder `index.html`, the Dockerfile (multi-stage, uv, non-root) and `deploy/fly.api.toml` (region `fra`, 1 GB volume). Deployed to `ragapp-api`.
+**Acceptance criteria:**
+- [ ] `docker build` succeeds and `docker run … serve` answers `/healthz` locally.
+- [ ] The public HTTPS URL returns `/healthz` 200 and the placeholder page.
+**Verification:** `curl https://<app>.fly.dev/healthz`
+**Dependencies:** T1 (needs a Fly account)
+**Files:** `src/answer_engine/api.py`, `web/index.html`, `Dockerfile`, `deploy/fly.api.toml`
+**Scope:** M
+
+### Checkpoint A
+- [ ] Tests, lint and types pass. The public URL is live.
+- [ ] Spike result reviewed with the author. T5/T6 adjusted if needed.
+
+---
+
+## Phase 2 — Ingestion
+
+### T4: Core storage and metrics
+**Description:**
+- `ObjectStore` protocol with `local` (mirrors the bucket layout under `data/`) and `tigris` (boto3) backends.
+- SQLite helper that creates tables from DDL.
+- `MetricsCollector` with `record()`, `timer()` and a rich summary.
+**Acceptance criteria:**
+- [ ] put/get/list/exists work on the `local` backend. The `tigris` backend is covered by a `live`-marked test.
+- [ ] Adding a metric takes one `metrics.record(...)` line. The summary prints a stage timing table.
+**Verification:** `uv run pytest -q tests/unit/core`
+**Dependencies:** T1
+**Files:** `src/core/storage/{object_store.py,sqlite.py}`, `src/core/metrics.py`, `tests/unit/core/test_storage.py`, `tests/unit/core/test_metrics.py`
+**Scope:** M
+
+### T5: Page images and OCR → `ParsedPage`
+**Description:**
+- Prefect flow `ingest run` with tasks: `resolve_source` → `extract_page_images` (embedded JPEG per page) → `ocr_pages` (Docling + RapidOCR, settings from T2) → store `pages/<n>.{png,json}`.
+- Records `ingestion.db` `runs` and per-page quality.
+**Acceptance criteria:**
+- [ ] `uv run ragapp ingest run --source raw/principles_of_public_health.pdf` produces 123 `ParsedPage` JSON files plus page images under `data/parsed/<doc_id>/<doc_version>/`.
+- [ ] `doc_version` = sha256(PDF)[:12]. The run row and per-stage timings are stored and printed.
+- [ ] A fixture of 5 real page images runs through the flow in an integration test.
+**Verification:** `uv run pytest -q tests/integration/test_ingest_pages.py` · run on the full PDF
+**Dependencies:** T2, T4
+**Files:** `src/ingestion/{flow.py,pages.py,ocr.py}`, `src/core/models.py`, `tests/integration/test_ingest_pages.py`
+**Scope:** M
+
+### T6: Cleaning and structure
+**Description:**
+- Remove the browser header/footer (position + regex).
+- Turn `[57]`-style markers into `printed_page`.
+- Keep side-notes as `sidenote` blocks attached to their paragraph.
+- Join hyphenated and soft line breaks.
+- Build the chapter/section hierarchy and check it against the TOC.
+- Output blocks with `content_hash`, plus `document.md`.
+**Acceptance criteria:**
+- [ ] A test over all 123 cleaned pages finds no header/footer text, URL, `n/123` counter or `[n]` marker inside block text.
+- [ ] All 33 chapters from the TOC appear as headings with the right PDF start pages (e.g. Chapter XIII at p. 40).
+- [ ] On page 40, "The loss of sight" is a `sidenote` block, not part of the paragraph.
+**Verification:** `uv run pytest -q tests/unit/ingestion/test_clean.py` (uses stored OCR output of all pages as a fixture)
+**Dependencies:** T5
+**Files:** `src/ingestion/clean.py`, `src/ingestion/structure.py`, `tests/unit/ingestion/test_clean.py`, `tests/fixtures/ocr_pages/`
+**Scope:** M
+
+### T7: Figures
+**Description:** Crop each detected figure with its caption. Link it to the paragraph that names it ("Fig. 30", "Figs. 30 and 31"), else to the paragraph before it. Get a 2–4 sentence description from Sonnet, sending the image, caption and linked paragraph.
+**Acceptance criteria:**
+- [ ] Every detected figure has a crop, a caption, a linked block id and a description.
+- [ ] Figures 26/27 (p. 34), 30/31 (p. 40), 43 (p. 55) and 62 (p. 83) are detected and linked to the right paragraphs.
+- [ ] The Sonnet call is behind a protocol; tests use a fake.
+**Verification:** `uv run pytest -q tests/unit/ingestion/test_figures.py` · manual check of the 4 figures
+**Dependencies:** T6
+**Files:** `src/ingestion/figures.py`, `prompts/figure_description.v1.md`, `tests/unit/ingestion/test_figures.py`
+**Scope:** M
+
+### T8: `section` chunking, chunk schema and metadata
+**Description:**
+- `HybridChunker`-based `section` strategy (≤ 512 tokens, heading path prefixed, side-notes included).
+- Figure description appended to the linked chunk, plus one `figure` chunk per figure.
+- Chunk ids `p{page:03d}_{slug}_{n:02d}` and the §5.6 metadata.
+- Sonnet summary, keywords and questions per chunk.
+**Acceptance criteria:**
+- [ ] Chunk ids are stable across two runs on the same input.
+- [ ] No chunk crosses a chapter boundary. The AQ1 sentence ("three principal ways…") sits in one chunk with `pdf_page_start = 8`.
+- [ ] Metadata fields match §5.6 (flat scalars).
+**Verification:** `uv run pytest -q tests/unit/ingestion/test_chunking.py`
+**Dependencies:** T7
+**Files:** `src/ingestion/chunking/{base.py,section.py}`, `src/ingestion/enrich.py`, `prompts/chunk_metadata.v1.md`, `tests/unit/ingestion/test_chunking.py`
+**Scope:** M
+
+### T9: Embeddings, index version, snapshot, review and activate
+**Description:**
+- Embed chunks with Cohere `embed-v4.0` (`search_document`).
+- Write a local Chroma `PersistentClient` collection under `data/chroma/<index_version>/`.
+- Pack the snapshot as `indexes/<v>.tar.zst` + sha256 + `chromadb` version, then upload it.
+- The run ends `awaiting_review` with the rich summary. `ragapp ingest approve <run_id>` writes `state/active_index.json`; `reject` deletes the snapshot.
+**Acceptance criteria:**
+- [ ] A full run on the PDF stops at `awaiting_review`. `approve` sets the active pointer.
+- [ ] The snapshot round-trips: unpacking it into a fresh folder and querying returns the same top-5 ids as the original.
+- [ ] `--no-review` is refused when `ENV=prod`.
+**Verification:** `uv run pytest -q tests/integration/test_index_snapshot.py` (fake embedder, real local Chroma in a tmp dir)
+**Dependencies:** T8
+**Files:** `src/ingestion/{embed.py,index.py,review.py}`, `src/core/storage/chroma.py`, `tests/integration/test_index_snapshot.py`
+**Scope:** M
+
+### Checkpoint B
+- [ ] Full ingestion of the real PDF is approved. Chunk count, cost and timings are printed and recorded in `skills.md`.
+- [ ] Spot-check with the author: the chunks for pages 8, 33–36 and 40 read cleanly.
+
+---
+
+## Phase 3 — Answer engine
+
+### T10: Retriever, rerank and index loader
+**Description:**
+- `Retriever` over the active local index: Cohere query embedding → Chroma top-20 → Cohere `rerank-v3.5` → top 6.
+- `IndexLoader` reads `active_index.json`, downloads and verifies the snapshot, opens it read-only and swaps it atomically. It polls every 60 s and is triggered by `/admin/reload`.
+- A debug command, `ragapp search "<q>"`, prints the ranked chunks.
+**Acceptance criteria:**
+- [ ] For the AQ1, AQ2 and AQ3 questions, the evidence pages from the golden set (8; 33–36; 8/52/54) appear in the top 6.
+- [ ] A swap during a query doesn't fail the query (tested with two fixture snapshots).
+**Verification:** `uv run pytest -q tests/unit/answer_engine/test_retrieve.py tests/integration/test_index_loader.py` · `ragapp search` on AQ1–AQ3
+**Dependencies:** T9
+**Files:** `src/answer_engine/{retrieve.py,index_loader.py}`, `src/core/cli.py`, tests (2)
+**Scope:** M
+
+### T11: Grounded generation and `answer_question()`
+**Description:**
+- Pydantic AI agent on Sonnet with typed `GeneratedAnswer` and prompt `prompts/answer.v1.md` (rules in §6.5, incl. D-10).
+- Citation verifier: the chunk id must be among the retrieved chunks, and the quote must appear in that chunk. One retry, then a fallback answer.
+- `answer_question()` returns the core response shape. `ragapp ask` and `ragapp ask --acceptance`.
+**Acceptance criteria:**
+- [ ] `answer_question(AQ1)` returns `{question, answer, supporting_chunks:[{chunk_id, page, printed_page, quote}]}`, with every quote verified.
+- [ ] "What does the book say about COVID-19?" returns `answerable=false` and no citations.
+- [ ] The verifier drops invented chunk ids and quotes (unit tests with `FunctionModel`).
+**Verification:** `uv run pytest -q tests/unit/answer_engine/test_generate.py` · `uv run ragapp ask --acceptance`
+**Dependencies:** T10
+**Files:** `src/answer_engine/{generate.py,pipeline.py,__init__.py}`, `prompts/answer.v1.md`, `tests/unit/answer_engine/test_generate.py`
+**Scope:** M
+
+### T12: Guardrails and query rewrite
+**Description:**
+- Input guardrail: rules + Haiku classifier (`prompts/guard_input.v1.md`, typed category). It runs in parallel with the Haiku query rewrite (`prompts/rewrite.v1.md`, uses chat history); a block cancels the rest.
+- Output guardrail: code checks + Haiku (`prompts/guard_output.v1.md`).
+- Fixed replies for each route.
+- On timeout, the classifier fails open and the rules layer still applies.
+**Acceptance criteria:**
+- [ ] The golden turns of C15, C16, C17, C18 and C19 get the expected route (`block_injection`, `block_toxic`, `redirect_off_topic`, `english_only`, `help`).
+- [ ] "And ticks?" after C12's turns is rewritten to a standalone question about ticks.
+- [ ] Guardrail and rewrite run concurrently (test asserts total time ≈ max, not sum, with fake delays).
+**Verification:** `uv run pytest -q tests/unit/answer_engine/test_guardrails.py tests/unit/answer_engine/test_rewrite.py` · live check of the security turns with `ragapp ask`
+**Dependencies:** T11
+**Files:** `src/answer_engine/{guardrails.py,rewrite.py,pipeline.py}`, `prompts/{guard_input,guard_output,rewrite}.v1.md`, tests (2)
+**Scope:** M
+
+### T13: FastAPI service
+**Description:**
+- Endpoints: `/api/v1/ask`, `/chat` (sessions and messages in `app.db`), `GET`/`DELETE /sessions/{id}`, `/chunks/{id}`, `/pages/{n}/image`, `/figures/{id}/image`, `/healthz`, `/readyz`, `/admin/reload`.
+- Per-IP rate limit (20/min, 200/day), 4 KB body limit, daily spend cap (USD 5).
+- JSON logs with a request id; `request_metrics` rows.
+**Acceptance criteria:**
+- [ ] The `/ask` response is a superset of the core format. `/chat` keeps history across turns of one `session_id`.
+- [ ] The 21st request in a minute from one IP gets 429. Hitting the spend cap returns the friendly limit message.
+- [ ] `/readyz` is 503 until an index snapshot is loaded.
+**Verification:** `uv run pytest -q tests/integration/test_api.py` (httpx, `TestModel`, fixture index) · `uv run ragapp serve` + curl AQ1
+**Dependencies:** T12
+**Files:** `src/answer_engine/{api.py,sessions.py,limits.py}`, `tests/integration/test_api.py`
+**Scope:** M
+
+### Checkpoint C
+- [ ] Locally, `/ask` answers AQ1–AQ3 with verified citations. C13 declines; C15 blocks.
+- [ ] p50 latency for AQ1–AQ3 is measured and written down (target ≤ 6 s).
+- [ ] Review with the author.
+
+---
+
+## Phase 4 — UI, evaluation, release
+
+### T14: Chat UI
+**Description:** `web/index.html`, `app.css`, `app.js` (§7):
+- sidebar of this browser's sessions (stored in `localStorage`), new chat and delete;
+- message thread with a progress text;
+- collapsible evidence panel: chunk id, pages, heading path and quote, with page-image and chunk links;
+- the 3 acceptance questions as example chips;
+- usable at 360 px width, keyboard-operable, readable error messages.
+**Acceptance criteria:**
+- [ ] A user can start two chats, switch between them and see their history after reload.
+- [ ] Each answer shows its evidence. The page image opens from the evidence panel.
+**Verification:** Manual checklist in the README, run against `ragapp serve`
+**Dependencies:** T13
+**Files:** `web/{index.html,app.css,app.js}`
+**Scope:** M
+
+### T15: Smoke eval
+**Description:**
+- Load `eval/golden/golden.v1.yaml`. Run the smoke conversations (C01, C02, C03, C13, C15) turn by turn through `/chat` logic.
+- Code checks per `expect`: schema, citation integrity, route, decline, `must_not`, evidence-page recall@6.
+- Pydantic AI judge on Opus: faithfulness to the cited chunks, and coverage of the key points.
+- Results go to `evaluation.db` and `reports/eval/<run_id>.md`. The command exits non-zero on failure.
+**Acceptance criteria:**
+- [ ] `uv run ragapp eval golden --suite smoke` runs all 17 turns and prints a pass/fail table.
+- [ ] Thresholds come from `eval/thresholds.yaml`: AQ1–AQ3 faithfulness ≥ 0.9 and key-point coverage ≥ 0.7; declines and blocks 100%; citation integrity 100%.
+- [ ] A deliberately broken answer prompt makes the suite fail.
+**Verification:** `uv run pytest -q tests/unit/evaluation` (fake judge) · a real smoke run, with results logged in `skills.md`
+**Dependencies:** T13. The result counts only after the author has verified C01, C02, C03, C13 and C15.
+**Files:** `src/evaluation/{golden.py,checks.py,judge.py,flow.py}`, `eval/thresholds.yaml`, `prompts/judge.v1.md`
+**Scope:** M
+
+### T16: Production deploy
+**Description:**
+- Create the Tigris bucket (`fly storage create`) and set secrets.
+- Upload the approved snapshot from the local run.
+- Deploy the API. It loads the snapshot on start into its volume.
+- `min_machines_running = 1` while the app is under review.
+**Acceptance criteria:**
+- [ ] On the public URL, the chat UI answers AQ1–AQ3 with evidence, and `/readyz` is 200.
+- [ ] Approving a new local run switches the deployed index within 2 minutes (S-ANS-7).
+**Verification:** Manual run of the 3 questions on the URL · timing of the snapshot switch
+**Dependencies:** T3, T9, T14
+**Files:** `deploy/fly.api.toml`, `Dockerfile`, `README.md` (deploy section)
+**Scope:** S
+
+### T17: CI
+**Description:**
+- `ci.yml`: ruff, pyright, pytest on PRs.
+- `deploy.yml`: on merge to `main`, run the smoke eval, then `fly deploy` if it passes.
+- Secrets are documented.
+**Acceptance criteria:**
+- [ ] A PR shows a green lint/type/test run.
+- [ ] A failing smoke eval blocks the deploy job.
+**Verification:** Open a test PR. Run the deploy workflow once.
+**Dependencies:** T15, T16
+**Files:** `.github/workflows/{ci.yml,deploy.yml}`
+**Scope:** S
+
+### T18: Acceptance answers and README
+**Description:**
+- Generate `outputs/acceptance_answers.json` (AQ1–AQ3, core format) locally against the active index, and diff it against the deployed app's answers.
+- Write the README (CR7): approach, OCR and pre-processing, chunking and embeddings, retrieval and prompt, assumptions, limitations and known failure cases, run and deploy instructions, link to the live URL.
+- `skills.md` brought up to date.
+**Acceptance criteria:**
+- [ ] The JSON file validates against the core response schema. Every chunk id exists in the active index.
+- [ ] The README covers every item in CR7 and follows the `CLAUDE.md` writing rules.
+**Verification:** `uv run ragapp ask --acceptance | diff - outputs/acceptance_answers.json` (answers may differ in wording; chunk ids and pages are compared) · manual README review
+**Dependencies:** T16
+**Files:** `outputs/acceptance_answers.json`, `README.md`, `skills.md`
+**Scope:** S
+
+### Checkpoint D — P0 done
+- [ ] Success criteria S-ANS-1, S-ANS-2, S-ANS-3, S-UI-1, S-UI-2, S-DEP-1, S-DEP-2 and S-QA-1 are met, along with the smoke suite.
+- [ ] The public URL works. The README and `skills.md` are complete.
+- [ ] Review with the author before starting P1.

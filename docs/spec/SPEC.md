@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.8
+Version: 2.9
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -737,7 +737,7 @@ Runs on changes to `src/answer_engine/`, `prompts/`, or `config/` — locally an
 
 | Metric | Threshold |
 |---|---|
-| Acceptance questions AQ1–AQ3 (first turn of C01–C03) | each faithfulness ≥ 0.9 and correctness ≥ 0.7; **AQ3: ≥ 0.85 and ≥ 0.6** (author-approved exception, v2.7: AQ3 is a documented limitation, measured at 0.88–0.92 / 0.67) |
+| Acceptance questions AQ1–AQ3 (first turn of C01–C03) | AQ1, AQ2: each faithfulness ≥ 0.9 and correctness ≥ 0.7. **AQ3: judge scores reported, not gated** (author decision, v2.9: a documented limitation whose faithfulness varies 0.80–0.92 between runs); its code checks still gate |
 | Faithfulness (mean) | ≥ 0.85 |
 | Answer relevancy (mean) | ≥ 0.80 |
 | Context recall (mean) | ≥ 0.75 |
@@ -1127,3 +1127,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.6 | 2026-12-13 | API details settled in T13: extra keys in `supporting_chunks`, session and chunk response shapes, 404 for unknown sessions, spend cap as a `daily_limit` reply, images served through the API instead of signed redirects, spend metered from reported token usage (§6.9, §6.10) |
 | 2.7 | 2026-12-13 | AQ3 kept as a documented limitation; its gate thresholds relaxed to faithfulness ≥ 0.85 and key points ≥ 0.6, just below the measured level (author decision; `eval/thresholds.yaml` `acceptance_overrides`) (§8.3) |
 | 2.8 | 2026-12-13 | Tech stack and CR12 match what was built: Anthropic SDK instead of Pydantic AI; own judge in P0 with RAGAS and a second judge in P1; traceability items built vs Langfuse described only (§1.3, §3) |
+| 2.9 | 2026-12-13 | AQ3's judge scores are reported but no longer gated: its faithfulness varied 0.80–0.92 across six runs, so the v2.7 threshold of 0.85 made releases fail at random (author decision); AQ1/AQ2 unchanged (§8.3) |

@@ -42,9 +42,10 @@ def config_show() -> None:
 @ingest_app.command("run")
 def ingest_run(
     source: Path = typer.Option(..., exists=True, dir_okay=False, help="Path to the source PDF."),
+    force_ocr: bool = typer.Option(False, help="Re-run OCR even if pages for this PDF exist."),
 ) -> None:
     """OCR the PDF and store parsed pages (needs the `ingest` extra)."""
     from ingestion.flow import ingest_flow  # imported lazily: the API image has no Docling
 
-    run_id = ingest_flow(source)
+    run_id = ingest_flow(source, force_ocr=force_ocr)
     console.print(f"Run [bold]{run_id}[/bold] finished.")

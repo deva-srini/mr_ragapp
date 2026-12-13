@@ -80,8 +80,26 @@ class Chapter(BaseModel):
     pdf_page: int
 
 
+class Figure(BaseModel):
+    """A captioned figure: one or more pictures sharing a caption (spec §5.4)."""
+
+    figure_id: str  # "fig13", "fig30-31"
+    numbers: list[int]
+    caption: str
+    pdf_page: int
+    printed_pages: list[str]
+    chapter: int | None
+    section_kind: SectionKind
+    heading_path: str
+    image_keys: list[str]
+    linked_block_id: str | None
+    description: str | None = None
+    visible_elements: list[str] = []
+
+
 class CleanDocument(BaseModel):
     doc_id: str
     doc_version: str
     chapters: list[Chapter]
     blocks: list[Block]
+    figures: list[Figure] = []

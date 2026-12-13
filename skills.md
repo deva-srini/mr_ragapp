@@ -297,3 +297,25 @@ corrected by hand.
   TOC, front matter, teacher notes and end-of-chapter "Questions" are kept in the document but
   not indexed (they would crowd out real answers). Some cleaning tests were written alongside
   the code rather than strictly before it.
+
+### 18. T7 — figures: captions, links, Sonnet descriptions — 2026-12-13
+
+- **Goal:** make the book's diagrams findable: pair captions with pictures, link each figure to
+  the text, describe it with Claude Sonnet.
+- **Tools / models:** Claude Code (Opus 5.5) with the claude-api skill for current SDK usage;
+  Claude Sonnet 5.5 (`claude-sonnet-5-5`, effort low) via the Anthropic SDK `beta.messages.parse`
+  with a Pydantic output model and the server-side refusal fallback (`fallbacks="default"`).
+- **Key prompts:** "go ahead with t19 and phase 2"; prompt file `prompts/figure_description.v1.md`.
+- **AI output:** `ingestion/figures.py` (caption numbers, two-line captions, picture pairing by
+  position, linking by "Fig. N" mention else nearest paragraph, content-hash cache so re-runs
+  cost nothing), `ingestion/claude.py`, `core/prompts.py`, `Figure` model, `IngestionServices`
+  (injectable external services so tests never call paid APIs), OCR reuse per `doc_version`
+  with `--force-ocr`.
+- **Validation:** 8 figure tests on the real book with a fake describer; one opt-in live call;
+  full run: 80 figures described in 66 s, 0 refusals; descriptions for figs 13, 26, 30-31,
+  43, 62 read by hand and match the images and captions.
+- **Corrections / decisions:** used the Anthropic SDK directly for these one-shot structured
+  calls rather than Pydantic AI (no agent loop needed; Pydantic AI stays for the answer
+  engine). Refusal falls back to the caption, never an invented description. Known limit:
+  figures not named in the text link to the nearest paragraph, which is sometimes the
+  neighbour rather than the best match.

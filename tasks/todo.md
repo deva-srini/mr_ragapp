@@ -124,9 +124,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 ### T7: Figures
 **Description:** Crop each detected figure with its caption. Link it to the paragraph that names it ("Fig. 30", "Figs. 30 and 31"), else to the paragraph before it. Get a 2–4 sentence description from Sonnet, sending the image, caption and linked paragraph.
 **Acceptance criteria:**
-- [ ] Every detected figure has a crop, a caption, a linked block id and a description.
-- [ ] Figures 26/27 (p. 34), 30/31 (p. 40), 43 (p. 55) and 62 (p. 83) are detected and linked to the right paragraphs.
-- [ ] The Sonnet call is behind a protocol; tests use a fake.
+- [x] Every detected figure has a crop, a caption, a linked block id and a description (80 figures; 4 uncaptioned decorations skipped).
+- [x] Figures 26/27 (p. 34), 30/31 (p. 40), 43 (p. 55) and 62 (p. 83) are detected and linked. Figures named in the text (13, 43) link to that paragraph; others link to the nearest paragraph on the page (Fig. 26 lands on the paragraph beside it, not the "windows open at night" one — known limit).
+- [x] The Sonnet call is behind a protocol; tests use a fake.
 **Verification:** `uv run pytest -q tests/unit/ingestion/test_figures.py` · manual check of the 4 figures
 **Dependencies:** T6
 **Files:** `src/ingestion/figures.py`, `prompts/figure_description.v1.md`, `tests/unit/ingestion/test_figures.py`

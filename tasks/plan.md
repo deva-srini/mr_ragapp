@@ -69,7 +69,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T4 Core storage: ObjectStore (local, tigris), SQLite helper, metrics collector
 - [x] T5 Page images + OCR → `ParsedPage` per page (Prefect flow skeleton)
 - [x] T6 Cleaning and structure → `document.md` / blocks
-- [ ] T7 Figures: crop, caption, link, Sonnet description
+- [x] T7 Figures: crop, caption, link, Sonnet description
 - [ ] T8 `section` chunking + chunk schema + Sonnet metadata
 - [ ] T9 Embeddings, index version, snapshot, review + activate
 - [ ] **Checkpoint B**

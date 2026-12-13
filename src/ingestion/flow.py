@@ -3,6 +3,7 @@ pipeline as a Prefect flow, which adds run history and the local Prefect UI."""
 
 import json
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,9 +12,16 @@ from prefect import flow
 from core.config import Settings, load_settings
 from core.metrics import METRICS_DDL, MetricsCollector
 from core.models import ParsedPage
+from core.prompts import load_prompt
 from core.storage.object_store import ObjectStore, make_object_store
 from core.storage.sqlite import connect
 from ingestion import ocr
+from ingestion.figures import (
+    FigureDescriber,
+    collect_figures,
+    describe_figures,
+    document_context,
+)
 from ingestion.pages import doc_id_from_path, doc_version_of, extract_page_images
 from ingestion.structure import build_document, to_markdown
 
@@ -34,12 +42,41 @@ CREATE TABLE IF NOT EXISTS runs (
 )
 
 
+FIGURE_PROMPT = "figure_description.v1"
+
+
+@dataclass(frozen=True)
+class IngestionServices:
+    """External services the pipeline calls; tests pass fakes so no paid API is used."""
+
+    describer: FigureDescriber
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "IngestionServices":
+        from ingestion.claude import ClaudeFigureDescriber, client_from_settings
+
+        client = client_from_settings(settings)
+        return cls(
+            describer=ClaudeFigureDescriber(
+                settings.models.figure, load_prompt(FIGURE_PROMPT), client
+            )
+        )
+
+
 def new_run_id() -> str:
     return f"{datetime.now(UTC):%Y%m%d%H%M%S}-{uuid.uuid4().hex[:6]}"
 
 
-def run_ingestion(source: Path, settings: Settings | None = None) -> str:
+def run_ingestion(
+    source: Path,
+    settings: Settings | None = None,
+    services: IngestionServices | None = None,
+    force_ocr: bool = False,
+) -> str:
+    """Ingest `source`. OCR output depends only on the PDF bytes, so pages already OCR'd for the
+    same doc_version are reused unless `force_ocr` is set."""
     settings = settings or load_settings()
+    services = services or IngestionServices.from_settings(settings)
     store = make_object_store(settings)
     doc_id, doc_version = doc_id_from_path(source), doc_version_of(source)
     prefix = f"parsed/{doc_id}/{doc_version}"
@@ -66,7 +103,10 @@ def run_ingestion(source: Path, settings: Settings | None = None) -> str:
         metrics.record("pages_total", len(page_images), stage="pages", unit="pages")
 
         with metrics.timer("ocr"):
-            pages = _ocr_pages(source, store, prefix, doc_id, doc_version)
+            pages = None if force_ocr else _stored_pages(store, prefix, len(page_images))
+            metrics.record("pages_reused", len(pages or []), stage="ocr")
+            if pages is None:
+                pages = _ocr_pages(source, store, prefix, doc_id, doc_version)
         metrics.record("layout_items", sum(len(p.items) for p in pages), stage="ocr")
         metrics.record(
             "pictures",
@@ -86,6 +126,19 @@ def run_ingestion(source: Path, settings: Settings | None = None) -> str:
         metrics.record(
             "indexable_blocks", sum(1 for b in document.blocks if b.indexable), stage="structure"
         )
+
+        with metrics.timer("figures"):
+            figures = describe_figures(
+                collect_figures(document),
+                store,
+                services.describer,
+                prompt_version=FIGURE_PROMPT,
+                model=settings.models.figure,
+                context_by_block=document_context(document),
+            )
+            document = document.model_copy(update={"figures": figures})
+            store.put_bytes(f"{prefix}/document.json", document.model_dump_json().encode())
+        metrics.record("figures", len(figures), stage="figures")
         status = "succeeded"
     finally:
         summary = {
@@ -103,6 +156,13 @@ def run_ingestion(source: Path, settings: Settings | None = None) -> str:
             metrics.persist(conn)
         metrics.print_summary()
     return run_id
+
+
+def _stored_pages(store: ObjectStore, prefix: str, count: int) -> list[ParsedPage] | None:
+    keys = [f"{prefix}/pages/{n:03d}.json" for n in range(1, count + 1)]
+    if not all(store.exists(k) for k in keys):
+        return None
+    return [ParsedPage.model_validate_json(store.get_bytes(k)) for k in keys]
 
 
 def _ocr_pages(
@@ -135,5 +195,5 @@ def _ocr_pages(
 
 
 @flow(name="ingest")
-def ingest_flow(source: Path) -> str:
-    return run_ingestion(source)
+def ingest_flow(source: Path, force_ocr: bool = False) -> str:
+    return run_ingestion(source, force_ocr=force_ocr)

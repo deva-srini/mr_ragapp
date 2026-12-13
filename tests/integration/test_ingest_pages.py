@@ -14,16 +14,22 @@ from core.config import Settings
 from core.models import ParsedPage
 from core.storage.object_store import LocalObjectStore
 from core.storage.sqlite import connect
-from ingestion.flow import INGESTION_DDL, run_ingestion
+from ingestion.figures import FigureDescription
+from ingestion.flow import INGESTION_DDL, IngestionServices, run_ingestion
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "pdf" / "sample_pages_6_8_22_40_83.pdf"
+
+
+class FakeDescriber:
+    def describe(self, images: list[bytes], caption: str, context: str) -> FigureDescription:
+        return FigureDescription(description=f"Figure: {caption}", visible_elements=[])
 
 
 @pytest.fixture(scope="module")
 def ingested(tmp_path_factory: pytest.TempPathFactory) -> tuple[Settings, str]:
     data_dir = tmp_path_factory.mktemp("data")
     settings = Settings(data_dir=data_dir)
-    run_id = run_ingestion(FIXTURE, settings)
+    run_id = run_ingestion(FIXTURE, settings, IngestionServices(describer=FakeDescriber()))
     return settings, run_id
 
 
@@ -100,3 +106,15 @@ def test_clean_document_is_stored(ingested: tuple[Settings, str]) -> None:
     document = CleanDocument.model_validate_json(store.get_bytes(doc_key))
     assert any("three principal ways" in b.text for b in document.blocks)
     assert store.exists(doc_key.replace("document.json", "document.md"))
+
+
+def test_figures_are_described_and_stored(ingested: tuple[Settings, str]) -> None:
+    from core.models import CleanDocument
+
+    settings, _ = ingested
+    store = LocalObjectStore(settings.data_dir / "bucket")
+    doc_key = next(k for k in store.list("parsed/") if k.endswith("/document.json"))
+    document = CleanDocument.model_validate_json(store.get_bytes(doc_key))
+
+    towel = next(f for f in document.figures if f.figure_id == "fig30-31")
+    assert towel.description and towel.description.startswith("Figure: FIGS. 30 and 31.")

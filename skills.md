@@ -678,3 +678,28 @@ corrected by hand.
   deploy waits for a human approval (GitHub environment `production` with a required reviewer).
   Claude answered that CPU-only PyTorch doesn't slow tests (runners have no GPU) and only cuts
   the download.
+
+### 38. T15 — smoke evaluation (sub-agent) and the first deploy steps — 2026-12-13
+
+- **Goal:** `ragapp eval golden --suite smoke` (code checks, Opus judge, thresholds gate) and the
+  production bucket and secrets for T16.
+- **Tools / models:** Opus 5.5 sub-agent in a worktree; judge `claude-opus-5-5`; Claude Code (Opus
+  5.5) for the Fly steps; flyctl.
+- **Key prompts:** lead's T15 brief (Anthropic SDK typed judge, tests first with fakes, one real
+  run); author: "I accept, you can run fly storage create".
+- **AI output:** `eval/thresholds.yaml`, `prompts/judge.v1.md`, `src/evaluation/{checks,judge,
+  flow}.py`, `golden.py` extensions, the `eval golden` CLI, 43 unit tests. Faithfulness and
+  key-point coverage are computed in code from itemised judge verdicts. Deploy: Tigris bucket
+  `ragapp-pph-books` (credentials set on the app by Fly and copied into `.env` without being
+  shown; the output file was deleted), Anthropic/Cohere keys and a new admin token staged as Fly
+  secrets from `.env` by pipe, the approved hierarchical index + 223 page/figure files published
+  (`publish_index.py` now uploads the assets too) and activated in the bucket.
+- **Validation:** 263 unit tests pass after the merge. Real smoke run (provisional; golden set
+  not verified): code checks 17/17, AQ3 fails the judge thresholds (0.87 / 0.67); ~$3 for two
+  runs.
+- **Corrections / decisions:** the agent's first real run exposed a false `must_not` failure
+  (COVID-19 tokenising), fixed with a regression test. The first `fly storage create` stopped at
+  the Tigris terms; the author accepted them in chat before Claude re-ran it with `--yes`.
+  `fly deploy` itself was blocked by Claude Code's permission check and is left for the author.
+  Open: AQ3 retrieval/answer quality; judge vs answer prompt on glossing old terms; C03.1/C03.2
+  key points; retrieval recall needs the pipeline to expose retrieved chunks.

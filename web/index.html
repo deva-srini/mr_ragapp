@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Public Health Knowledge Assistant</title>
+  <style>
+    :root {
+      --mr-navy: #0F1E32;
+      --mr-blue: #3350B8;
+      --mr-grey: #878F99;
+      --bg: #FFFFFF;
+      --text: var(--mr-navy);
+      --muted: #5E6670;
+      --accent: var(--mr-blue);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0F1E32;
+        --text: #F2F4F7;
+        --muted: #B8BEC6;
+        --accent: #8EA2EC;
+      }
+    }
+    * { box-sizing: border-box; border-radius: 0; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font: 18px/1.5 Arial, Helvetica, sans-serif;
+    }
+    main { max-width: 640px; }
+    h1 { font-weight: 300; font-size: 2.25rem; line-height: 1.2; margin: 0 0 0.5em; }
+    .rule { width: 64px; height: 4px; background: var(--accent); margin-bottom: 1.5rem; }
+    p { color: var(--muted); margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="rule" aria-hidden="true"></div>
+    <h1>Public Health Knowledge Assistant</h1>
+    <p>Coming soon: ask questions about <em>Principles of Public Health</em> and get answers
+      grounded in the book, with the pages they come from.</p>
+  </main>
+</body>
+</html>

@@ -9,7 +9,7 @@ def test_help_lists_command_groups() -> None:
     result = runner.invoke(app, ["--help"])
 
     assert result.exit_code == 0
-    for group in ("ingest", "eval", "config"):
+    for group in ("ingest", "eval", "config", "serve"):
         assert group in result.output
 
 

@@ -17,6 +17,20 @@ app.add_typer(config_app, name="config")
 console = Console()
 
 
+@app.command()
+def serve(
+    host: str | None = typer.Option(None, help="Default: 0.0.0.0 in prod, 127.0.0.1 otherwise."),
+    port: int = typer.Option(8000),
+    reload: bool = typer.Option(False, help="Restart on code changes (development)."),
+) -> None:
+    """Run the API and chat UI."""
+    import uvicorn
+
+    if host is None:
+        host = "0.0.0.0" if load_settings().env == "prod" else "127.0.0.1"
+    uvicorn.run("answer_engine.api:create_app", factory=True, host=host, port=port, reload=reload)
+
+
 @config_app.command("show")
 def config_show() -> None:
     """Print the resolved settings; secrets are masked."""

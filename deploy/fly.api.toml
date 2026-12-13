@@ -1,0 +1,33 @@
+# Fly.io config for the API + chat UI. Deploy from the repo root:
+#   fly deploy -c deploy/fly.api.toml --remote-only
+app = "ragapp-api"
+primary_region = "fra"
+
+[build]
+  dockerfile = "../Dockerfile"
+
+[env]
+  ENV = "prod"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[mounts]]
+  source = "ragapp_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1024mb"

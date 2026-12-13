@@ -288,7 +288,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Make the `/data` volume writable by the non-root `app` user (it is root-owned after T3), then deploy the API. It loads the snapshot on start into its volume.
 - `min_machines_running = 1` while the app is under review.
 **Acceptance criteria:**
-- [ ] On the public URL, the chat UI answers AQ1–AQ3 with evidence, and `/readyz` is 200.
+- [x] On the public URL, the chat UI answers AQ1–AQ3 with evidence, and `/readyz` is 200. *(checked through `/chat/stream` and `/readyz`, experiment log C12)*
 - [ ] Approving a new local run switches the deployed index within 2 minutes (S-ANS-7).
 **Verification:** Manual run of the 3 questions on the URL · timing of the snapshot switch
 **Dependencies:** T3, T9, T14

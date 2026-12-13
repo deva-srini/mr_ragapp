@@ -83,8 +83,8 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [ ] **Checkpoint C**
 
 ### Phase 4 — UI, evaluation, release
-- [~] T14 Chat UI (built against a mock API; re-check against T13)
-- [ ] T15 Smoke eval (`ragapp eval golden --suite smoke`)
+- [x] T14 Chat UI
+- [x] T15 Smoke eval (`ragapp eval golden --suite smoke`)
 - [ ] T16 Production deploy: API + Tigris snapshot on Fly
 - [ ] T17 CI: GitHub Actions
 - [ ] T18 `outputs/acceptance_answers.json` + README

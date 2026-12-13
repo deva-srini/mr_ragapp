@@ -703,3 +703,19 @@ corrected by hand.
   `fly deploy` itself was blocked by Claude Code's permission check and is left for the author.
   Open: AQ3 retrieval/answer quality; judge vs answer prompt on glossing old terms; C03.1/C03.2
   key points; retrieval recall needs the pipeline to expose retrieved chunks.
+
+### 39. T16 — production deploy — 2026-12-13
+
+- **Goal:** the app live on Fly with the approved index from Tigris.
+- **Tools / models:** Claude Code (Opus 5.5); flyctl (remote builder).
+- **Key prompts:** "you can do fly deployes".
+- **AI output:** `fly deploy . -c deploy/fly.api.toml --dockerfile Dockerfile --remote-only`
+  (172 MB image); checks over SSH and HTTPS.
+- **Validation:** `/healthz` and `/readyz` 200 with the hierarchical index loaded from Tigris;
+  `/data` owned by `app` and the server process running as `app` (PID 1 is Fly's init, so the
+  check looks at the `ragapp serve` process); AQ1–AQ3 answered through `/chat/stream` with
+  verified quotes, first text 3.7–4.5 s, complete 8.8–11.0 s; page image served (experiment log
+  C12).
+- **Corrections / decisions:** the first `fly deploy` was blocked by Claude Code's permission
+  check; the author then authorised Fly deploys in chat. Not yet checked: the index switch
+  within 2 minutes after approving a new run (T16 second criterion).

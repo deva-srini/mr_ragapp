@@ -2,23 +2,20 @@
 index, merge and de-duplicate, then rerank all candidates once with Cohere and keep the best."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any, Protocol
+from dataclasses import dataclass, replace
+from typing import Protocol
 
 import cohere
 
 from core.config import Settings
+from core.models import Chunk
 
 
 class SearchHit(Protocol):
     @property
-    def chunk_id(self) -> str: ...
+    def chunk(self) -> Chunk: ...
     @property
     def distance(self) -> float: ...
-    @property
-    def document(self) -> str: ...
-    @property
-    def metadata(self) -> dict[str, Any]: ...
 
 
 class SearchableIndex(Protocol):
@@ -50,13 +47,18 @@ class Reranker(Protocol):
 
 @dataclass(frozen=True)
 class RetrievedChunk:
-    chunk_id: str
-    doc_id: str
+    chunk: Chunk
     index_version: str
-    text: str  # what was embedded: heading path, side-notes, body, figure descriptions
-    metadata: dict[str, Any]
     distance: float  # best cosine distance over the (sub-)queries
     score: float = 0.0  # rerank relevance, 0 to 1
+
+    @property
+    def chunk_id(self) -> str:
+        return self.chunk.chunk_id
+
+    @property
+    def doc_id(self) -> str:
+        return self.chunk.doc_id
 
 
 class CohereQueryEmbedder:
@@ -110,16 +112,9 @@ class Retriever:
             embedding = self.embedder.embed_query(text)
             for index in indexes:
                 for hit in index.query(embedding, self.top_k):
-                    key = (index.doc_id, hit.chunk_id)
+                    key = (index.doc_id, hit.chunk.chunk_id)
                     if key not in found or hit.distance < found[key].distance:
-                        found[key] = RetrievedChunk(
-                            chunk_id=hit.chunk_id,
-                            doc_id=index.doc_id,
-                            index_version=index.index_version,
-                            text=hit.document,
-                            metadata=hit.metadata,
-                            distance=hit.distance,
-                        )
+                        found[key] = RetrievedChunk(hit.chunk, index.index_version, hit.distance)
         return sorted(found.values(), key=lambda c: c.distance)
 
     def retrieve(self, query: str, extra_queries: Sequence[str] = ()) -> list[RetrievedChunk]:
@@ -128,11 +123,8 @@ class Retriever:
         pool = self.candidates([query, *extra_queries])
         if not pool:
             return []
-        ranked = self.reranker.rerank(query, [c.text for c in pool], top_n=self.final_k)
-        return [
-            RetrievedChunk(**{**pool[i].__dict__, "score": score})
-            for i, score in ranked[: self.final_k]
-        ]
+        ranked = self.reranker.rerank(query, [c.chunk.text for c in pool], top_n=self.final_k)
+        return [replace(pool[i], score=score) for i, score in ranked[: self.final_k]]
 
 
 def retriever_from_settings(settings: Settings, indexes: IndexSource) -> Retriever:

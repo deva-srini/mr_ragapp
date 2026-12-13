@@ -4,7 +4,6 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import chromadb
 from chromadb.api.models.Collection import Collection
@@ -17,10 +16,12 @@ _CHROMA_SETTINGS = ChromaSettings(anonymized_telemetry=False)
 
 @dataclass(frozen=True)
 class Hit:
-    chunk_id: str
+    chunk: Chunk
     distance: float  # cosine distance: 0 = identical
-    document: str
-    metadata: dict[str, Any]
+
+    @property
+    def chunk_id(self) -> str:
+        return self.chunk.chunk_id
 
 
 def create_index(
@@ -33,7 +34,7 @@ def create_index(
     collection.add(
         ids=[c.chunk_id for c in chunks],
         embeddings=embeddings,  # type: ignore[arg-type]
-        documents=[c.text for c in chunks],
+        documents=[c.body for c in chunks],  # the book's words; `text` is rebuilt from parts
         metadatas=[c.chroma_metadata() for c in chunks],  # type: ignore[arg-type]
     )
 
@@ -49,13 +50,10 @@ def query(collection: Collection, embedding: list[float], k: int) -> list[Hit]:
         n_results=k,
         include=["documents", "metadatas", "distances"],  # type: ignore[list-item]
     )
-    ids = result["ids"][0]
     documents = (result["documents"] or [[]])[0]
     metadatas = (result["metadatas"] or [[]])[0]
     distances = (result["distances"] or [[]])[0]
     return [
-        Hit(chunk_id, float(distance), document or "", dict(metadata or {}))
-        for chunk_id, distance, document, metadata in zip(
-            ids, distances, documents, metadatas, strict=True
-        )
+        Hit(Chunk.from_chroma(document or "", metadata or {}), float(distance))
+        for distance, document, metadata in zip(distances, documents, metadatas, strict=True)
     ]

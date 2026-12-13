@@ -32,7 +32,6 @@ def chunk(doc_id: str, n: int, text: str) -> Chunk:
         doc_version="v",
         strategy="section",
         chunk_type="text",
-        text=text,
         body=text,
         pdf_page_start=n,
         pdf_page_end=n,

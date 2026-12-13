@@ -111,4 +111,22 @@ def test_enrichment_is_cached_by_chunk_content(tmp_path: Path) -> None:
 
     assert enricher.calls == 3
     assert first[0].keywords == ["k1", "k2"]
-    assert first[0].chroma_metadata()["keywords"] == "k1, k2"
+    assert first[0].chroma_metadata()["keywords"] == '["k1", "k2"]'  # lists stored as JSON
+
+
+def test_body_holds_only_the_books_words() -> None:
+    figure = next(c for c in chunks() if c.chunk_type == "figure")
+    with_figure = next(c for c in chunks() if c.chunk_type == "text" and c.figure_ids)
+
+    assert figure.body == figure.figure_captions[0]  # the caption, never the description
+    assert all("Drawing for" not in q for q in figure.quotable_texts())
+    assert all("Drawing for" not in q for q in with_figure.quotable_texts())
+    assert "Drawing for" in with_figure.text  # descriptions still help search
+
+
+def test_a_chunk_survives_the_round_trip_through_chroma_metadata() -> None:
+    from core.models import Chunk
+
+    for chunk in chunks()[:20]:
+        restored = Chunk.from_chroma(chunk.body, chunk.chroma_metadata())
+        assert restored == chunk and restored.text == chunk.text

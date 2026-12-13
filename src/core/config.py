@@ -35,7 +35,7 @@ class ModelSettings(BaseModel):
 
 class RetrievalSettings(BaseModel):
     top_k: int = 20
-    final_k: int = 6
+    final_k: int = 8
 
 
 class LimitSettings(BaseModel):

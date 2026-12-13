@@ -98,18 +98,12 @@ def _text_chunk(
         f for b in dict.fromkeys(b.block_id for b in group) for f in figures_by_block.get(b, [])
     ]
     body = "\n\n".join(b.text for b in group)
-    parts = [first.heading_path]
-    if sidenotes:
-        parts.append("Side-notes: " + "; ".join(sidenotes))
-    parts.append(body)
-    parts.extend(f"Figure — {f.caption} {f.description}" for f in figures)
     return Chunk(
         chunk_id=f"p{pages[0]:03d}_{name}_{n:02d}",
         doc_id=doc.doc_id,
         doc_version=doc.doc_version,
         strategy=STRATEGY,
         chunk_type="text",
-        text="\n\n".join(parts),
         body=body,
         pdf_page_start=pages[0],
         pdf_page_end=pages[-1],
@@ -122,6 +116,8 @@ def _text_chunk(
         heading_path=first.heading_path,
         sidenotes=sidenotes,
         figure_ids=[f.figure_id for f in figures],
+        figure_captions=[f.caption for f in figures],
+        figure_descriptions=[f.description or "" for f in figures],
         block_ids=list(dict.fromkeys(b.block_id for b in group)),
         block_hashes=list(dict.fromkeys(b.content_hash for b in group)),
         content_hash=hashlib.sha256(body.lower().encode()).hexdigest()[:16],
@@ -132,9 +128,7 @@ def _text_chunk(
 def _figure_chunk(doc: CleanDocument, figure: Figure, blocks: dict[str, Block]) -> Chunk:
     linked = blocks.get(figure.linked_block_id or "")
     visible = ", ".join(figure.visible_elements)
-    body = f"{figure.caption}\n\n{figure.description}" + (
-        f"\n\nVisible: {visible}" if visible else ""
-    )
+    description = f"{figure.description}" + (f"\n\nVisible: {visible}" if visible else "")
     name = slug(linked.chapter_title or linked.section or "") if linked else ""
     return Chunk(
         chunk_id=f"p{figure.pdf_page:03d}_{name or 'figure'}_{figure.figure_id}",
@@ -142,8 +136,7 @@ def _figure_chunk(doc: CleanDocument, figure: Figure, blocks: dict[str, Block]) 
         doc_version=doc.doc_version,
         strategy=STRATEGY,
         chunk_type="figure",
-        text=f"{figure.heading_path}\n\n{body}",
-        body=body,
+        body=figure.caption,
         pdf_page_start=figure.pdf_page,
         pdf_page_end=figure.pdf_page,
         printed_pages=figure.printed_pages,
@@ -154,7 +147,11 @@ def _figure_chunk(doc: CleanDocument, figure: Figure, blocks: dict[str, Block]) 
         section=linked.section if linked else None,
         heading_path=figure.heading_path,
         figure_ids=[figure.figure_id],
+        figure_captions=[figure.caption],
+        figure_descriptions=[description],
         block_ids=[figure.linked_block_id] if figure.linked_block_id else [],
-        content_hash=hashlib.sha256(body.lower().encode()).hexdigest()[:16],
+        content_hash=hashlib.sha256(
+            f"{figure.caption}\n\n{description}".lower().encode()
+        ).hexdigest()[:16],
         ocr_engine=doc.ocr_engine,
     )

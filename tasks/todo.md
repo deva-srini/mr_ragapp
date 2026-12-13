@@ -192,7 +192,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - `IndexLoader` reads every `state/active/<doc_id>.json`, downloads and verifies each snapshot, opens it read-only and swaps it atomically. It polls every 60 s and is triggered by `/admin/reload`.
 - A debug command, `ragapp search "<q>"`, prints the ranked chunks.
 **Acceptance criteria:**
-- [ ] For the AQ1, AQ2 and AQ3 questions, the evidence pages from the golden set (8; 33–36; 8/52/54) appear in the top 6. *(AQ1, AQ2 met; AQ3: pages 8 and 52 in the top 6, page 54 ranks 8th; open decision)*
+- [x] For the AQ1, AQ2 and AQ3 questions, the evidence pages from the golden set (8; 33–36; 8/52/54) appear in the top 8 (`final_k` raised from 6 to 8 by the author's decision, spec v2.2; with 6, AQ3's page 54 ranked 8th).
 - [x] A swap during a query doesn't fail the query (tested with two fixture snapshots).
 **Verification:** `uv run pytest -q tests/unit/answer_engine/test_retrieve.py tests/integration/test_index_loader.py` · `ragapp search` on AQ1–AQ3
 **Dependencies:** T9b

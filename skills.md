@@ -448,3 +448,28 @@ corrected by hand.
   index approval and reported that it had not registered; clarified in chat, the author then ran
   reject/approve. Open for the author: how to handle AQ3's page 54, and whether chunk `body` goes
   into Chroma metadata for quote checks in T11 (a §5.6 change).
+
+### 25. Spec v2.2 — chunk parts stored once; quotes only from the book — 2026-12-13
+
+- **Goal:** let T11 check quotes against the book's words only, without storing text twice;
+  close AQ3's retrieval gap.
+- **Tools / models:** Claude Code (Opus 5.5); Cohere for the retrieval re-check.
+- **Key prompts:** "can you explain me with example"; "is your question whether body should also
+  be part of embedding?"; "post retrieval what all goes into answer engine as context - only
+  body right?"; "adding body to metadata - does it not duplicate…?"; "go ahead".
+- **AI output:** `Chunk.text` is now computed from its parts (heading path, side-notes, body,
+  figure captions, figure descriptions); Chroma document = `body`; list metadata as JSON;
+  `Chunk.from_chroma`, `Chunk.quotable_texts`; retrieval returns full `Chunk` objects; figure
+  chunks' `body` is the caption only (it used to include Claude's description, which broke the
+  field's own definition — found while answering the author's question). `final_k` 6 → 8.
+  Spec v2.2 (§5.6, §6.4, §6.5, including the context format for generation).
+- **Validation:** rebuilt text identical to the old embedded text for all 222 chunks (so every
+  embedding and metadata cache entry still hit); Chroma round trip exact; new tests for body and
+  round trip; 105 unit tests pass. Re-run `20261213122445-7bb6ea` from cache, snapshot 2.67 →
+  2.38 MB; on the staged index AQ1–AQ3 rankings and scores are unchanged and AQ3's p. 54 is now
+  in the top 8.
+- **Corrections / decisions:** the author chose `final_k` = 8 over waiting for T12 or accepting
+  the gap. Claude first proposed adding `body` to metadata (a duplicate copy); the author asked
+  about duplication, and the agreed design stores each part once and rebuilds the embedded text.
+  The author asked whether search is hybrid: it is semantic only (dense + rerank); hybrid and
+  chunking optimisation to be planned next as experiments.

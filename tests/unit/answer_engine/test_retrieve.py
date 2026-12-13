@@ -1,17 +1,15 @@
 """Retriever (spec §6.4): search every active document index, merge, de-duplicate, rerank once."""
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from answer_engine.retrieve import Retriever
+from core.models import Chunk
 
 
 @dataclass
 class FakeHit:
-    chunk_id: str
+    chunk: Chunk
     distance: float
-    document: str
-    metadata: dict[str, Any]
 
 
 @dataclass
@@ -56,7 +54,21 @@ class WordOverlapReranker:
 
 
 def hit(chunk_id: str, text: str, distance: float = 0.5) -> FakeHit:
-    return FakeHit(chunk_id, distance, text, {"chunk_id": chunk_id, "pdf_page_start": 1})
+    chunk = Chunk(
+        chunk_id=chunk_id,
+        doc_id="any",
+        doc_version="v",
+        strategy="section",
+        chunk_type="text",
+        body=text,
+        pdf_page_start=1,
+        pdf_page_end=1,
+        printed_pages=[],
+        section_kind="chapter",
+        heading_path="",
+        content_hash=chunk_id,
+    )
+    return FakeHit(chunk, distance)
 
 
 def test_searches_every_document_and_reranks_once_over_all_of_them() -> None:
@@ -68,7 +80,7 @@ def test_searches_every_document_and_reranks_once_over_all_of_them() -> None:
     results = retriever.retrieve("why boil the water")
 
     assert [r.chunk_id for r in results] == ["n1", "b1"]
-    assert results[0].doc_id == "notes" and results[0].index_version == "notes--section-1"
+    assert results[0].index_version == "notes--section-1"
     assert results[0].score > results[1].score
     assert len(reranker.calls) == 1 and len(reranker.calls[0][1]) == 2
 

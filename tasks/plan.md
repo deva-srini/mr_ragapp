@@ -76,7 +76,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] **Checkpoint B**
 
 ### Phase 3 — Answer engine
-- [~] T10 Retriever + rerank + index loader (AQ3 page 54 open)
+- [x] T10 Retriever + rerank + index loader
 - [ ] T11 Grounded generation, citation verifier, `answer_question()`, `ragapp ask`
 - [ ] T12 Input/output guardrails + query rewrite (Haiku, parallel)
 - [ ] T13 FastAPI: `/ask`, `/chat`, sessions, evidence endpoints, rate limit + spend cap

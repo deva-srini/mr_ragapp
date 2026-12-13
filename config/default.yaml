@@ -19,7 +19,7 @@ models:
 
 retrieval:
   top_k: 20
-  final_k: 6
+  final_k: 8  # 6 left AQ3 evidence on p. 54 at rank 8 (T10)
 
 limits:
   requests_per_minute: 20

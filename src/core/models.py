@@ -1,8 +1,10 @@
 """Data models shared across modules."""
 
-from typing import Literal
+import json
+from collections.abc import Mapping
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 
 class BBox(BaseModel):
@@ -120,8 +122,12 @@ MetadataValue = str | int | float | bool
 
 
 class Chunk(BaseModel):
-    """A retrievable unit (spec §5.6). `text` is what gets embedded; `body` is the book's own
-    words, which answer quotes are checked against."""
+    """A retrievable unit (spec §5.6).
+
+    `body` is the book's own words (paragraphs, or a figure's caption): the only text answer
+    quotes are checked against, together with `sidenotes` and `figure_captions`.
+    `figure_descriptions` are written by a model and are never quotable. `text`, the string
+    that is embedded and reranked, is rebuilt from these parts, so it is never stored twice."""
 
     chunk_id: str  # p{first_pdf_page:03d}_{section_slug}_{n:02d}
     doc_id: str
@@ -131,7 +137,6 @@ class Chunk(BaseModel):
     chunk_type: ChunkType
     chunk_level: ChunkLevel = "flat"
     parent_id: str | None = None
-    text: str
     body: str
     pdf_page_start: int
     pdf_page_end: int
@@ -144,6 +149,8 @@ class Chunk(BaseModel):
     heading_path: str
     sidenotes: list[str] = []
     figure_ids: list[str] = []
+    figure_captions: list[str] = []  # printed in the book
+    figure_descriptions: list[str] = []  # model-written; one per caption
     block_ids: list[str] = []
     block_hashes: list[str] = []
     summary: str = ""
@@ -152,29 +159,52 @@ class Chunk(BaseModel):
     content_hash: str
     ocr_engine: str = ""
 
-    def chroma_metadata(self) -> dict[str, MetadataValue]:
-        """Chroma metadata must be flat scalars: lists are joined, missing values dropped."""
-        joined = {
-            "printed_pages": "-".join(self.printed_pages[:1] + self.printed_pages[-1:])
-            if len(self.printed_pages) > 1
-            else "".join(self.printed_pages),
-            "sidenotes": " | ".join(self.sidenotes),
-            "figure_ids": ",".join(self.figure_ids),
-            "block_hashes": ",".join(self.block_hashes),
-            "keywords": ", ".join(self.keywords),
-            "questions": " | ".join(self.questions),
-        }
-        scalars = self.model_dump(
-            exclude={
-                "text",
-                "body",
-                "printed_pages",
-                "sidenotes",
-                "figure_ids",
-                "block_ids",
-                "block_hashes",
-                "keywords",
-                "questions",
-            }
+    @computed_field
+    @property
+    def text(self) -> str:
+        """What is embedded and reranked: heading path, side-notes, the book's words and the
+        figures that go with them."""
+        if self.chunk_type == "figure":
+            return "\n\n".join(
+                [self.heading_path, *self.figure_captions, *self.figure_descriptions]
+            )
+        parts = [self.heading_path]
+        if self.sidenotes:
+            parts.append("Side-notes: " + "; ".join(self.sidenotes))
+        parts.append(self.body)
+        parts.extend(
+            f"Figure — {caption} {description}"
+            for caption, description in zip(
+                self.figure_captions, self.figure_descriptions, strict=True
+            )
         )
-        return {k: v for k, v in {**scalars, **joined}.items() if v is not None}
+        return "\n\n".join(parts)
+
+    def quotable_texts(self) -> list[str]:
+        """The book's own words in this chunk."""
+        return list(dict.fromkeys([self.body, *self.sidenotes, *self.figure_captions]))
+
+    def chroma_metadata(self) -> dict[str, MetadataValue]:
+        """Chroma metadata must be flat scalars: list fields are stored as JSON, missing values
+        dropped. The body goes into Chroma's document field, not here."""
+        lists = {name: json.dumps(getattr(self, name), ensure_ascii=False) for name in _LIST_FIELDS}
+        scalars = self.model_dump(exclude={"text", "body", *_LIST_FIELDS})
+        return {k: v for k, v in {**scalars, **lists}.items() if v is not None}
+
+    @classmethod
+    def from_chroma(cls, document: str, metadata: Mapping[str, Any]) -> "Chunk":
+        values = {k: json.loads(v) if k in _LIST_FIELDS else v for k, v in metadata.items()}
+        return cls.model_validate({**values, "body": document})
+
+
+_LIST_FIELDS = (
+    "printed_pages",
+    "sidenotes",
+    "figure_ids",
+    "figure_captions",
+    "figure_descriptions",
+    "block_ids",
+    "block_hashes",
+    "keywords",
+    "questions",
+)

@@ -64,16 +64,14 @@ def search(
     results = retriever_from_settings(settings, source).retrieve(query)
     table = Table("#", "Score", "Chunk", "PDF pages", "Section", "Start of text")
     for rank, chunk in enumerate(results, start=1):
-        meta = chunk.metadata
-        pages = f"{meta.get('pdf_page_start')}-{meta.get('pdf_page_end')}"
-        body = chunk.text.split("\n\n", 1)[-1].replace("\n", " ")
+        found = chunk.chunk
         table.add_row(
             str(rank),
             f"{chunk.score:.2f}",
-            chunk.chunk_id,
-            pages,
-            meta.get("heading_path", ""),
-            body[:70],
+            found.chunk_id,
+            f"{found.pdf_page_start}-{found.pdf_page_end}",
+            found.heading_path,
+            found.body.replace("\n", " ")[:70],
         )
     console.print(table)
 

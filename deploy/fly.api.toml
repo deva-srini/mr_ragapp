@@ -1,12 +1,14 @@
-# Fly.io config for the API + chat UI. Deploy from the repo root:
-#   fly deploy -c deploy/fly.api.toml --remote-only
+# Fly.io config for the API + chat UI. Deploy from the repo root, with the repo root as the build
+# context (see docs/deploy.md):
+#   fly deploy . -c deploy/fly.api.toml --dockerfile Dockerfile --remote-only
 app = "ragapp-api"
 primary_region = "fra"
 
 [build]
-  dockerfile = "../Dockerfile"
+  dockerfile = "../Dockerfile"  # relative to this file; the command above also names it
 
 [env]
+  # Selects config/prod.yaml: data_dir /data, storage_backend tigris. Secrets are Fly secrets.
   ENV = "prod"
 
 [http_service]
@@ -14,16 +16,35 @@ primary_region = "fra"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
+  # One machine stays up while the app is under review, so nobody waits for a cold start
+  # (start-up downloads and opens the index snapshot).
   min_machines_running = 1
 
+  # Liveness, used for routing: the process is up and serving HTTP. Deliberately not /readyz:
+  # a bucket hiccup that leaves no index loaded should not take the chat UI and /healthz off
+  # the network; the app answers "no index loaded" and keeps polling the pointers.
   [[http_service.checks]]
     method = "GET"
     path = "/healthz"
     interval = "30s"
     timeout = "5s"
-    grace_period = "10s"
+    grace_period = "30s"  # start-up loads the index before the server accepts connections
+
+# Readiness: at least one document's index is loaded (200) or not (503). A machine-level check,
+# shown by `fly checks list` and waited on by `fly deploy`; it does not steer routing. The deploy
+# workflow also polls /readyz on the public URL after every deploy.
+[checks]
+  [checks.index_ready]
+    type = "http"
+    port = 8080
+    method = "GET"
+    path = "/readyz"
+    interval = "60s"
+    timeout = "5s"
+    grace_period = "60s"
 
 [[mounts]]
+  # Root-owned when created; deploy/entrypoint.sh hands it to the app user at start-up.
   source = "ragapp_data"
   destination = "/data"
   initial_size = "1gb"

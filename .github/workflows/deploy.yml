@@ -1,0 +1,100 @@
+# Deploy to Fly.io on every push to main, in three gated steps:
+#   1. checks — the CI jobs (lint, types, tests, image build and start-up);
+#   2. smoke eval — the smoke suite of the golden set against the live index in the bucket,
+#      with real Claude and Cohere calls; it exits non-zero when the suite fails;
+#   3. deploy — `flyctl deploy`, then wait for /readyz on the public URL.
+# Each step runs only if the one before it passed, so a failing smoke eval blocks the deploy.
+# Required repository secrets are listed in docs/deploy.md.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits instead of cancelling a deploy half-way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  smoke-eval:
+    name: Smoke eval
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV_FROZEN: "1"
+      # Read the live index the way the API does: pointers and snapshots from the bucket.
+      # data_dir stays the default (./data) on the runner.
+      STORAGE_BACKEND: tigris
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+      AWS_REGION: auto
+      BUCKET_NAME: ${{ secrets.BUCKET_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # Base dependencies only: the eval runs the answer pipeline, not ingestion.
+      - name: Install dependencies
+        run: uv sync --no-dev
+
+      - name: Run the smoke suite
+        run: uv run ragapp eval golden --suite smoke
+
+      - name: Keep the eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-eval-report
+          path: |
+            reports/
+            data/bucket/reports/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  deploy:
+    name: Deploy to Fly.io
+    needs: smoke-eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://ragapp-api.fly.dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      # Build context is the repo root; the image is built on Fly's remote builder.
+      - name: Deploy
+        run: flyctl deploy . --config deploy/fly.api.toml --dockerfile Dockerfile --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      # The new machine loads the index from the bucket at start-up. Fail the run if the public
+      # URL does not report ready within 3 minutes; roll back by redeploying the previous image
+      # (`fly releases --image`, then `fly deploy --image <ref>`), see docs/deploy.md.
+      - name: Wait for /readyz
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS https://ragapp-api.fly.dev/readyz; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::/readyz did not return 200 within 3 minutes"
+          exit 1

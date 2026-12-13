@@ -1,3 +1,6 @@
+# API + chat UI image. The `ingest` extra (Docling, PyTorch) is not installed: ingestion runs
+# elsewhere and ships its index as a snapshot through the bucket (spec §5.7).
+
 # Build stage: resolve and install dependencies with uv into /app/.venv.
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0
@@ -9,16 +12,25 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
-# Runtime stage: only the virtualenv, config and static UI, as a non-root user.
+# Runtime stage: the virtualenv plus everything the API reads at runtime, by relative path from
+# /app: config/ (settings, document profiles), prompts/ (versioned prompts) and web/ (chat UI).
+# The code stays root-owned and read-only for the app user; only /data is writable.
 FROM python:3.12-slim-bookworm
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
-COPY --from=builder --chown=app:app /app/.venv /app/.venv
-COPY --chown=app:app config ./config
-COPY --chown=app:app web ./web
+COPY --from=builder /app/.venv /app/.venv
+COPY config ./config
+COPY prompts ./prompts
+COPY web ./web
+COPY --chmod=0755 deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV PATH="/app/.venv/bin:$PATH" \
     ENV=prod \
-    PYTHONUNBUFFERED=1
-USER app
+    DATA_DIR=/data \
+    HOME=/home/app \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+# No `USER app` here: the entrypoint starts as root only to hand /data to app (Fly volumes are
+# root-owned), then drops to app before the server starts. See deploy/entrypoint.sh.
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["ragapp", "serve", "--host", "0.0.0.0", "--port", "8080"]

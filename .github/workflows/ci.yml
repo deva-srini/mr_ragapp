@@ -1,0 +1,103 @@
+# Lint, type check and tests on every pull request and every push to a branch other than main.
+# Pushes to main run the same jobs through deploy.yml (workflow_call), so they gate the deploy.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint, types, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_FROZEN: "1"  # install exactly what uv.lock says; fail if it is out of date
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # Docling downloads its layout models on first use; keep them between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: hf-${{ runner.os }}-
+
+      # Base + dev + the `ingest` extra (Docling, PyTorch). Without it pyright cannot resolve the
+      # ingestion imports and several ingestion test modules fail at import, so the heavier
+      # install (PyTorch with its CUDA wheels on Linux, a few GB) is the price of checking
+      # the whole code base. The API image does not include this extra.
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Pyright
+        run: uv run pyright
+
+      # Tests marked `live` (real Claude, Cohere, Tigris) are excluded by pytest's addopts.
+      - name: Pytest
+        run: uv run pytest -q
+
+  image:
+    name: API image builds and starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ragapp-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Start the image as Fly would (root, root-owned /data), but against an empty local object
+      # store and dummy keys: no network calls, no index. Checks that the entrypoint hands /data
+      # to the app user, that the server runs as `app`, and that /healthz answers while /readyz
+      # reports that no index is loaded.
+      - name: Start and probe
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" && sudo chown root:root "$RUNNER_TEMP/data"
+          docker run -d --name api -p 8080:8080 \
+            -v "$RUNNER_TEMP/data:/data" \
+            -e STORAGE_BACKEND=local \
+            -e ANTHROPIC_API_KEY=ci-dummy -e COHERE_API_KEY=ci-dummy \
+            ragapp-api:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/healthz && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/readyz)" = "503"
+          test "$(docker exec api stat -c %U /proc/1)" = "app"  # pid 1 is the server after exec
+          test "$(stat -c %u "$RUNNER_TEMP/data")" = "1000"
+          test -f "$RUNNER_TEMP/data/app.db"
+
+      - name: Container logs
+        if: always()
+        run: docker logs api || true

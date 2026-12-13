@@ -1,5 +1,8 @@
+# Only pyproject.toml, uv.lock, README.md, src/, config/, prompts/, web/ and deploy/entrypoint.sh
+# are needed to build the image; keep everything else (data, secrets, tests) out of the context.
 .venv
 .git
+.github
 .claude
 .env
 .env.*
@@ -11,7 +14,11 @@ docs
 eval
 tasks
 experiments
+outputs
+reports
+scripts
 tests
+graphify-out
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache

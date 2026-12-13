@@ -76,6 +76,7 @@ class AcceptanceThresholds(BaseModel):
 
 class AcceptanceOverride(AcceptanceThresholds):
     reason: str  # why this turn has its own thresholds (author-approved)
+    gated: bool = True  # False: judge scores are reported but don't fail the run
 
 
 class Thresholds(BaseModel):
@@ -286,7 +287,8 @@ def apply_gate(turns: list[TurnResult], thresholds: Thresholds, judged: bool) ->
     for turn in turns:
         accept = thresholds.acceptance_overrides.get(turn.turn_id, thresholds.acceptance)
         turn.failures = [f"{c.name}: {c.detail}" for c in turn.checks if c.status == "fail"]
-        if turn.acceptance and judged:
+        gated = getattr(accept, "gated", True)
+        if turn.acceptance and judged and gated:
             if turn.judge is None:
                 why = turn.judge_error or "not answered, so not judged"
                 turn.failures.append(f"acceptance: {why}")

@@ -789,3 +789,17 @@ corrected by hand.
   (not renumbered, since other docs cite entry numbers); evaluation runs don't record a git SHA.
   The CI smoke run after the AQ3 change failed because the Anthropic account ran out of credit,
   which also stops the live app from answering until it is topped up.
+
+### 44. AQ3 judge scores reported, not gated — 2026-12-13
+
+- **Goal:** stop the release gate from failing at random on AQ3.
+- **Tools / models:** Claude Code (Opus 5.5); gh.
+- **Key prompts:** "I have added credits, but smoke tests have failed again" / "in CI"; chose
+  "Report AQ3, don't gate".
+- **AI output:** `gated: false` per-turn option in the gate and `eval/thresholds.yaml`; test;
+  spec v2.9 (own commit); experiment log C15; README and solution overview updated.
+- **Validation:** 268 unit tests pass. CI evidence: the latest commit's run passed, the re-run
+  of the previous commit failed on AQ3 faithfulness 0.80 — over six judged runs AQ3 ranged
+  0.80–0.92.
+- **Corrections / decisions:** Claude's v2.7 exception (0.85 / 0.6) was set from four runs and
+  proved too tight; the author chose reporting over a lower threshold or double judging.

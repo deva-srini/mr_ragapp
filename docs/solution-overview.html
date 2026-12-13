@@ -534,6 +534,7 @@ decision rule are written and committed before the run (spec §9.2).</p>
 <tr><td>C12</td><td>Does the deployed app answer the acceptance questions?</td><td>All answered with verified quotes; first text 3.7–4.5 s</td><td>Deployment accepted (lead)</td></tr>
 <tr><td>C13</td><td>Does reranking per sub-query fix AQ3?</td><td>No: key points 0.67 in every run; p. 54 never cited</td><td>Option kept, off by default (lead)</td></tr>
 <tr><td>C14</td><td>How should the release gate treat AQ3?</td><td>AQ3 measured 0.88–0.92 faithfulness and 0.67 key points over 4 judged runs</td><td>Kept as a documented limitation; AQ3 gated at ≥ 0.85 / ≥ 0.6, AQ1–AQ2 unchanged at 0.9 / 0.7 (author)</td></tr>
+<tr><td>C15</td><td>Is that AQ3 gate stable?</td><td>No: faithfulness 0.80–0.92 over six judged runs; one CI run passed, one failed</td><td>AQ3 judge scores reported, not gated; its code checks still gate (author)</td></tr>
 </tbody></table></div>
 <p class="muted">"Lead" is the Claude Code session that coordinated the work; "author" is the human owner of the project.</p>
 
@@ -630,7 +631,7 @@ makes that comparison directly. The answer draws on part of the evidence and add
 The key passage on page 54 ("Disease germs get into our bodies in three principal ways") is retrieved but not ranked into the top 8.
 Experiment C13 reranked each sub-query separately (<code>retrieval.rerank_each_query</code>); it changed nothing, so the option stays off.
 The answer does flag the gap itself in <code>uncertainty</code>.</p>
-<p><strong>Decision (C14).</strong> AQ3 is kept as a documented limitation. Its release-gate thresholds are faithfulness ≥ 0.85 and key points ≥ 0.6, just below every measured value, so a real regression still fails; AQ1 and AQ2 keep 0.9 and 0.7. The exception and its reason live in <code>eval/thresholds.yaml</code> (spec v2.7).</p>
+<p><strong>Decision (C14, C15).</strong> AQ3 is kept as a documented limitation. A first exception gated it at faithfulness ≥ 0.85 and key points ≥ 0.6, but across six judged runs its faithfulness varied from 0.80 to 0.92 (both the answer and the judge vary), so that gate passed or failed at random. AQ3's judge scores are now reported in every run without gating releases; its code checks (schema, verified quotes, route) still gate, and AQ1 and AQ2 keep 0.9 and 0.7. The exception and its reason live in <code>eval/thresholds.yaml</code> (spec v2.9).</p>
 
 <h3>Confidence score (interim rule)</h3>
 <p>Every answer carries <code>confidence = {score, label, explanation}</code>, computed in code with no extra model call:</p>
@@ -868,7 +869,7 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <div class="table-wrap"><table>
 <thead><tr><th>Issue</th><th>Detail</th></tr></thead>
 <tbody>
-<tr><td>Multi-part reasoning (AQ3)</td><td>Fails the judge thresholds: partial evidence and the model's own "together" inference. Page 54's "three principal ways" passage is not ranked into the top 8. Per-sub-query reranking (C13) did not help. Kept as a known limitation with its own gate thresholds (C14).</td></tr>
+<tr><td>Multi-part reasoning (AQ3)</td><td>Fails the judge thresholds: partial evidence and the model's own "together" inference. Page 54's "three principal ways" passage is not ranked into the top 8. Per-sub-query reranking (C13) did not help. Kept as a known limitation: judge scores reported, not gated (C14, C15).</td></tr>
 <tr><td>Speed</td><td>First text ≈ 3.6 s (p50) meets the 6 s target. The complete verified answer takes ≈ 10 s and does not.</td></tr>
 <tr><td>Draft golden set</td><td>AI-drafted questions and evidence, awaiting the author's check. Evaluation results and the E2 choice are provisional.</td></tr>
 <tr><td>E2 within noise</td><td>The live configuration's lead over simpler options is not statistically distinguishable with 57 turns.</td></tr>
@@ -889,7 +890,7 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <h2>15 · Future enhancements</h2>
 <h3>Next steps from the logs</h3>
 <ol>
-  <li><strong>Improve AQ3</strong> (currently a documented limitation with a relaxed gate, C14). Options:
+  <li><strong>Improve AQ3</strong> (currently a documented limitation, reported but not gated, C15). Options:
     <ul>
       <li>raise <code>final_k</code> or give sub-queries a reserved share of the context;</li>
       <li>ask the model to answer each sub-question from its own evidence before combining;</li>

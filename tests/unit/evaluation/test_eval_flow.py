@@ -193,8 +193,7 @@ def test_outputs_are_written(golden, thresholds, tmp_path) -> None:
 
 def test_aq3_has_an_author_approved_override_and_others_keep_the_default(thresholds) -> None:
     override = thresholds.acceptance_overrides["C03.0"]
-    assert (override.faithfulness, override.key_point_coverage) == (0.85, 0.6)
-    assert override.reason
+    assert not override.gated and override.reason
     assert set(thresholds.acceptance_overrides) == {"C03.0"}
 
 
@@ -212,4 +211,24 @@ def test_an_override_changes_only_its_own_turn(golden, thresholds) -> None:
     result, _ = run(golden, relaxed, judge=judge)
 
     assert turn(result, "C01.0").passed
+    assert result.gate.passed
+
+
+def test_an_ungated_acceptance_turn_is_reported_but_cannot_fail_the_run(golden, thresholds) -> None:
+    from evaluation.flow import AcceptanceOverride
+
+    judge = FakeJudge(supported=lambda item: item.question != AQ1)  # AQ1 faithfulness 0.50
+    ungated = thresholds.model_copy(
+        update={
+            "acceptance_overrides": {
+                "C01.0": AcceptanceOverride(
+                    faithfulness=0.9, key_point_coverage=0.7, reason="t", gated=False
+                )
+            }
+        }
+    )
+    result, _ = run(golden, ungated, judge=judge)
+
+    verdict = turn(result, "C01.0").judge
+    assert verdict is not None and verdict.faithfulness == 0.5  # still reported
     assert result.gate.passed

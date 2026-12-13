@@ -14,14 +14,15 @@ acceptance:
 # Per-turn exceptions, each approved by the author with a reason.
 acceptance_overrides:
   C03.0:
+    gated: false  # judge scores reported, not gated; its code checks still gate
     faithfulness: 0.85
     key_point_coverage: 0.6
     reason: >-
-      AQ3 (multi-part reasoning) is a documented limitation: across four measured runs it scored
-      faithfulness 0.88-0.92 and key points 0.67 (the "several routes into the body" point on
-      p. 54 is not ranked into the context). The author chose to keep it as a known failure case
-      and gate it just below the measured level, so a real drop still fails (experiment log C11,
-      C13, C14).
+      AQ3 (multi-part reasoning) is a documented limitation. Across six judged runs its
+      faithfulness varied from 0.80 to 0.92 (answer and judge both vary) and key points stayed at
+      0.67 (the "several routes into the body" point on p. 54 is not ranked into the context), so
+      any fixed threshold near that level passes or fails at random. The author chose to report
+      AQ3's scores in every run without gating on them (experiment log C11, C13, C14, C15).
 
 # Share of the turns a check applies to that must pass it (1.0 = every turn).
 #   schema              core response keys and types (question, answer, supporting_chunks[*].chunk_id/page)

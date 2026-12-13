@@ -5,34 +5,34 @@ from pathlib import Path
 
 from core.models import Chunk, CleanDocument, ParsedPage
 from core.storage.object_store import LocalObjectStore
-from ingestion.chunking.section import MAX_TOKENS, chunk_section, estimate_tokens
+from ingestion.chunking.section import MAX_TOKENS, estimate_tokens
+from ingestion.documents import pipeline_for
 from ingestion.enrich import ChunkMetadata, enrich_chunks
-from ingestion.figures import collect_figures
-from ingestion.structure import build_document
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "ocr_pages"
+BOOK = pipeline_for("principles_of_public_health", settings=object())  # type: ignore[arg-type]
 
 
 @cache
 def document() -> CleanDocument:
     pages = [ParsedPage.model_validate_json(p.read_text()) for p in sorted(FIXTURES.glob("*.json"))]
-    doc = build_document(pages)
+    doc = BOOK.build_structure(pages)
     figures = [
         f.model_copy(
             update={"description": f"Drawing for {f.figure_id}", "visible_elements": ["x"]}
         )
-        for f in collect_figures(doc)
+        for f in BOOK.collect_figures(doc)
     ]
     return doc.model_copy(update={"figures": figures})
 
 
 @cache
 def chunks() -> tuple[Chunk, ...]:
-    return tuple(chunk_section(document()))
+    return tuple(BOOK.chunk(document()))
 
 
 def test_chunk_ids_are_stable_and_unique() -> None:
-    again = chunk_section(document())
+    again = BOOK.chunk(document())
 
     assert [c.chunk_id for c in chunks()] == [c.chunk_id for c in again]
     assert len({c.chunk_id for c in chunks()}) == len(chunks())

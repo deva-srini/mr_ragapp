@@ -49,9 +49,12 @@ def test_extracts_one_embedded_jpeg_per_page() -> None:
 def test_margin_note_shape(left: float, width: float, height: float, expected: bool) -> None:
     from core.models import BBox
     from ingestion.ocr import is_margin_note_box
+    from ingestion.profile import load_profile
 
+    rules = load_profile("principles_of_public_health").sidenotes
     box = BBox(left=left, top=100, right=left + width, bottom=100 + height)
-    assert is_margin_note_box(box, page_width=991) is expected
+    assert is_margin_note_box(box, page_width=991, rules=rules) is expected
+    assert not is_margin_note_box(box, page_width=991, rules=None)  # no side-note column
 
 
 def test_items_spanning_pages_are_split_by_character_range() -> None:

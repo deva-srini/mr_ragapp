@@ -1,23 +1,14 @@
-"""Text-level cleaning rules (spec §5.3; findings in docs/experiments/spike-ocr.md)."""
+"""Text-level cleaning rules (spec §5.3; findings in docs/experiments/spike-ocr.md).
+
+Generic: the patterns that describe one document's layout come from its profile (spec §5.0)."""
 
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-_FURNITURE = re.compile(
-    r"\*\*\*\s*(START|END) OF THE PROJECT GUTENBERG"
-    r"|gutenberg\.org/"
-    r"|^\d{1,3}/123$"
-    r"|^\d{1,2}/\d{1,2}/\d{2},\s*\d{1,2}:\d{2}"
-    r"|^The Project Gutenberg eBook of",
-    re.IGNORECASE,
-)
-# Digits, roman numerals, or a digit run with one misread letter ("[s6]" for "[96]").
-_MARKER = re.compile(
-    r"^\[\s*(?:Pg\s*)?([0-9]{1,3}|[a-z][0-9]{1,2}|[0-9]{1,2}[a-z]|[ivxlc]{1,6})\s*[\]|]\s*",
-    re.IGNORECASE,
-)
-_CAPTION = re.compile(r"^F[iI][gG]([sS])?\.")
+from ingestion.profile import rx
+
 _HYPHEN = re.compile(r"\b([A-Za-z]+)- ([A-Za-z]+)\b")
 _BORDER_CHARS = "i|l!¡:;'("
 _ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
@@ -29,13 +20,14 @@ def _known(word: str, vocab: Counter[str]) -> bool:
     return vocab[word.lower()] >= MIN_KNOWN_COUNT
 
 
-def is_furniture(text: str) -> bool:
-    return bool(_FURNITURE.search(text.strip()))
+def is_clutter(text: str, patterns: Sequence[str]) -> bool:
+    """Page clutter: browser headers and footers, running titles, page counters."""
+    return any(rx(p).search(text.strip()) for p in patterns)
 
 
-def split_marker(text: str) -> tuple[str | None, str]:
-    """`[57] Many boys…` → ("57", "Many boys…"). Only a marker at the very start counts."""
-    match = _MARKER.match(text.strip())
+def split_marker(text: str, pattern: str | None) -> tuple[str | None, str]:
+    """`[57] Many boys…` → ("57", "Many boys…"). Only a label at the very start counts."""
+    match = rx(pattern).match(text.strip()) if pattern else None
     if not match:
         return None, text
     return match.group(1), text.strip()[match.end() :]
@@ -59,10 +51,6 @@ class MarkerSequence:
             value = self.last + 1
         self.last = value
         return str(value)
-
-
-def normalise_caption(text: str) -> str:
-    return _CAPTION.sub(lambda m: "FIGS." if m.group(1) else "FIG.", text.strip(), count=1)
 
 
 def join_hyphenation(text: str, vocab: Counter[str]) -> str:
@@ -120,13 +108,12 @@ def split_run_together(text: str, vocab: Counter[str], min_part: int = 2) -> str
     return " ".join(words)
 
 
-_INLINE_MARKER = re.compile(r"\s*\[\s*(?:Pg\s*)?([0-9]{1,3})\s*\]\s*")
-
-
-def extract_inline_markers(text: str) -> tuple[list[str], str]:
-    """Page markers in the middle of a paragraph (the printed page turns mid-paragraph)."""
-    labels = _INLINE_MARKER.findall(text)
-    return labels, _INLINE_MARKER.sub(" ", text).strip()
+def extract_inline_markers(text: str, pattern: str | None) -> tuple[list[str], str]:
+    """Page labels in the middle of a paragraph (the printed page turns mid-paragraph)."""
+    if not pattern:
+        return [], text
+    labels = rx(pattern).findall(text)
+    return labels, rx(pattern).sub(" ", text).strip()
 
 
 _COMPOUND = re.compile(r"\b[A-Za-z]+(?:-[A-Za-z]+)+\b")

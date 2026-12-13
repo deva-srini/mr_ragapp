@@ -1,5 +1,6 @@
 """Local (embedded) Chroma: one folder per index version, written by ingestion, read by the API
-(spec §5.7, D-19). Embeddings are supplied by us, so Chroma never loads an embedding model."""
+(spec §5.7, D-19). Each document has its own index; the collection is named after its `doc_id`
+(D-21). Embeddings are supplied by us, so Chroma never loads an embedding model."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +12,6 @@ from chromadb.config import Settings as ChromaSettings
 
 from core.models import Chunk
 
-COLLECTION = "pph"
 _CHROMA_SETTINGS = ChromaSettings(anonymized_telemetry=False)
 
 
@@ -23,10 +23,12 @@ class Hit:
     metadata: dict[str, Any]
 
 
-def create_index(path: Path, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
+def create_index(
+    path: Path, collection_name: str, chunks: list[Chunk], embeddings: list[list[float]]
+) -> None:
     client = chromadb.PersistentClient(path=path, settings=_CHROMA_SETTINGS)
     collection = client.create_collection(
-        name=COLLECTION, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None
+        name=collection_name, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None
     )
     collection.add(
         ids=[c.chunk_id for c in chunks],
@@ -36,9 +38,9 @@ def create_index(path: Path, chunks: list[Chunk], embeddings: list[list[float]])
     )
 
 
-def open_collection(path: Path) -> Collection:
+def open_collection(path: Path, collection_name: str) -> Collection:
     client = chromadb.PersistentClient(path=path, settings=_CHROMA_SETTINGS)
-    return client.get_collection(COLLECTION, embedding_function=None)
+    return client.get_collection(collection_name, embedding_function=None)
 
 
 def query(collection: Collection, embedding: list[float], k: int) -> list[Hit]:

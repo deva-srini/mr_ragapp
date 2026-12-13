@@ -1,0 +1,6 @@
+# Minimal profile: no layout rules at all, so every stage runs on the generic defaults.
+doc_id: generic_sample
+title: Field Notes on Safe Drinking Water
+source: tests/fixtures/pdf/generic_sample.pdf
+ocr:
+  mode: auto  # born-digital: use the text layer

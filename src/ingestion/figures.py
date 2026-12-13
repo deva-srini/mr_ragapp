@@ -10,9 +10,8 @@ from pydantic import BaseModel
 
 from core.models import Block, CleanDocument, Figure
 from core.storage.object_store import ObjectStore
+from ingestion.profile import FigureRules, rx
 
-_NUMBERS = re.compile(r"^FIGS?\.\s*([\d\s,and]+?)\.")
-_MENTION = re.compile(r"\bFig(?:ure)?s?\.?\s+(\d+)(?:\s*(?:and|,)\s*(\d+))?", re.IGNORECASE)
 CAPTION_BELOW_TOLERANCE = 20.0  # points; a caption sits just under its picture
 
 
@@ -25,18 +24,19 @@ class FigureDescriber(Protocol):
     def describe(self, images: list[bytes], caption: str, context: str) -> FigureDescription: ...
 
 
-def figure_numbers(caption: str) -> list[int]:
-    match = _NUMBERS.match(caption)
+def figure_numbers(caption: str, rules: FigureRules) -> list[int]:
+    match = rx(rules.numbers).match(caption)
     return [int(n) for n in re.findall(r"\d+", match.group(1))] if match else []
 
 
-def collect_figures(doc: CleanDocument) -> list[Figure]:
+def collect_figures(doc: CleanDocument, rules: FigureRules | None = None) -> list[Figure]:
     """One Figure per numbered caption, with the pictures above it on the same page."""
+    rules = rules or FigureRules()
     figures: list[Figure] = []
     claimed: set[str] = set()
     pictures = [b for b in doc.blocks if b.kind == "picture" and b.image_key]
-    for caption in _merged_captions(doc.blocks):
-        numbers = figure_numbers(caption.text)
+    for caption in _merged_captions(doc.blocks, rules):
+        numbers = figure_numbers(caption.text, rules)
         if not numbers:
             continue
         page = caption.pdf_pages[0]
@@ -58,7 +58,7 @@ def collect_figures(doc: CleanDocument) -> list[Figure]:
                 image_keys=[
                     p.image_key for p in sorted(chosen, key=lambda p: p.bbox.left) if p.image_key
                 ],
-                linked_block_id=_linked_block(doc.blocks, caption, numbers),
+                linked_block_id=_linked_block(doc.blocks, caption, numbers, rules),
             )
         )
     return figures
@@ -103,14 +103,18 @@ def describe_figures(
         return list(pool.map(one, figures))
 
 
-def _merged_captions(blocks: list[Block]) -> list[Block]:
+def _merged_captions(blocks: list[Block], rules: FigureRules) -> list[Block]:
     """A caption line without a figure number continues the caption before it on the same page."""
     merged: list[Block] = []
     for block in blocks:
         if block.kind != "caption":
             continue
         previous = merged[-1] if merged else None
-        if previous and not figure_numbers(block.text) and previous.pdf_pages == block.pdf_pages:
+        if (
+            previous
+            and not figure_numbers(block.text, rules)
+            and previous.pdf_pages == block.pdf_pages
+        ):
             merged[-1] = previous.model_copy(update={"text": f"{previous.text} {block.text}"})
         else:
             merged.append(block)
@@ -127,14 +131,16 @@ def _distance(picture: Block, caption: Block) -> tuple[bool, bool, float]:
     return (not above, overlap <= 0, gap)
 
 
-def _linked_block(blocks: list[Block], caption: Block, numbers: list[int]) -> str | None:
+def _linked_block(
+    blocks: list[Block], caption: Block, numbers: list[int], rules: FigureRules
+) -> str | None:
     """The paragraph that names the figure ("In Figure 13 we see…"), else the paragraph closest
     to the caption on the same page."""
     text_blocks = [b for b in blocks if b.kind in ("paragraph", "remember")]
     for block in text_blocks:
         if block.chapter != caption.chapter:
             continue
-        for match in _MENTION.finditer(block.text):
+        for match in rx(rules.mention).finditer(block.text):
             mentioned = {int(n) for n in match.groups() if n}
             if mentioned & set(numbers):
                 return block.block_id

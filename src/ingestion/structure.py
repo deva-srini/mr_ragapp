@@ -1,14 +1,18 @@
-"""Turn OCR layout items into the book's structure (spec §5.3).
+"""Turn OCR layout items into a document's structure (spec §5.3).
 
-1. Drop page furniture; read printed-page markers; split side-notes (right margin) from body text.
+1. Drop page clutter; read printed page labels; split side-notes (side column) from body text.
 2. Attach each side-note to the paragraph beside it on the same page.
-3. Follow parts, chapters (titles checked against the table of contents) and the back matter.
+3. Follow parts, chapters (titles checked against the contents page) and the back matter.
 4. Merge paragraphs that continue across a page break or a figure; repair hyphenation.
+
+The algorithm is generic; the patterns come from the document's profile (spec §5.0). With no
+heading patterns, every heading Docling finds starts a new `body` section.
 """
 
 import hashlib
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 
@@ -18,32 +22,19 @@ from ingestion.clean import (
     extract_inline_markers,
     fix_border_characters,
     hyphenated_compounds,
-    is_furniture,
+    is_clutter,
     join_hyphenation,
-    normalise_caption,
     restore_compound_hyphens,
     roman_to_int,
     split_marker,
     split_run_together,
     vocabulary,
 )
+from ingestion.profile import DocumentProfile, HeadingRules, rx
 
-SIDENOTE_LEFT_RATIO = 0.75
-TOC_TITLE_MIN_SIMILARITY = 0.85
-
-_CHAPTER = re.compile(r"^CHAPTER\s*([IVXL]+)$")
-_PART = re.compile(r"^PART\s*(I{1,3})\b")
-_CAPTION_START = re.compile(r"^F[iI][gG][sS]?\.\s*\d")
-_TOC_ENTRY = re.compile(r"^([IVXL]+)\.\s+(.+)$")
 # final punctuation, including curly closing quotes
 _TERMINAL = re.compile("[.!?:;\"')\u201d\u2019]$")
 _TEXT_KINDS = ("paragraph", "questions", "remember")
-_BACK_MATTER: dict[str, SectionKind] = {
-    "A SUMMARY OF ANATOMY": "appendix",
-    "NOTES TO THE TEACHER": "teacher_notes",
-    "INDEX": "index",
-    "FOOTNOTES": "footnotes",
-}
 _SMALL_WORDS = {
     "a",
     "an",
@@ -69,13 +60,14 @@ class _Position:
     chapter: int | None = None
     chapter_title: str | None = None
     section: str | None = None
+    group: str | None = None  # e.g. "Appendix: A Summary of Anatomy", above its sections
 
     def heading_path(self) -> str:
         if self.section_kind == "chapter":
             chapter = f"Chapter {self.chapter}. {self.chapter_title or ''}".strip()
             return " > ".join(p for p in (self.part, chapter) if p)
-        if self.section_kind == "appendix":
-            return " > ".join(p for p in ("Appendix: A Summary of Anatomy", self.section) if p)
+        if self.group:
+            return " > ".join(p for p in (self.group, self.section) if p)
         return self.section or title_case(self.section_kind.replace("_", " "))
 
 
@@ -98,16 +90,24 @@ def title_case(text: str) -> str:
     )
 
 
+CaptionFixer = Callable[[str], str]
+
+
 class _Builder:
-    def __init__(self, pages: list[ParsedPage]) -> None:
+    def __init__(
+        self, pages: list[ParsedPage], profile: DocumentProfile, fix_caption: CaptionFixer
+    ) -> None:
         self.pages = sorted(pages, key=lambda p: p.pdf_page)
+        self.profile = profile
+        self.rules = profile.headings
+        self.fix_caption = fix_caption
         texts = [item.text for page in self.pages for item in page.items]
         self.vocab = vocabulary(texts)
         self.compounds = hyphenated_compounds(texts)
-        self.toc = _table_of_contents(self.pages)
-        self.markers = MarkerSequence()
+        self.toc = _table_of_contents(self.pages, self.rules)
+        self.markers = MarkerSequence(max_step=profile.page_label_max_step)
         self.printed = ""
-        self.position = _Position()
+        self.position = _Position(self.rules.start_section)
         self.awaiting = ""  # "chapter_title" or "part_title" right after CHAPTER N / PART N
         self.drafts: list[_Draft] = []
         self.chapters: list[Chapter] = []
@@ -126,13 +126,16 @@ class _Builder:
         )
 
     def _read_page(self, page: ParsedPage) -> None:
+        profile = self.profile
+        sidenote_left = profile.sidenotes.min_left_ratio if profile.sidenotes else None
+        caption_start = rx(profile.figures.caption_start)
         paragraphs: list[_Draft] = []
         notes: list[tuple[BBox, str]] = []
         for item in page.items:
             text = re.sub(r"\s+", " ", item.text).strip()
-            if is_furniture(text):
+            if is_clutter(text, profile.clutter):
                 continue
-            raw_marker, text = split_marker(text)
+            raw_marker, text = split_marker(text, profile.page_label)
             if raw_marker:
                 self.printed = self.markers.accept(raw_marker)
             if item.label == "picture":
@@ -141,19 +144,25 @@ class _Builder:
                 continue
             elif item.label == "section_header":
                 self._heading(text, page, item.bbox)
-            elif item.label == "caption" or _CAPTION_START.match(text):
-                self._add("caption", normalise_caption(text), page, item.bbox)
-            elif item.bbox.left >= SIDENOTE_LEFT_RATIO * page.width:
+            elif item.label == "caption" or caption_start.match(text):
+                self._add("caption", self.fix_caption(text), page, item.bbox)
+            elif sidenote_left is not None and item.bbox.left >= sidenote_left * page.width:
                 notes.append((item.bbox, fix_border_characters(text, self.vocab)))
             else:
-                inline, text = extract_inline_markers(text)
-                draft = self._add(_paragraph_kind(text), text, page, item.bbox)
+                inline, text = extract_inline_markers(text, profile.inline_page_label)
+                draft = self._add(self._paragraph_kind(text), text, page, item.bbox)
                 for raw in inline:
                     self.printed = self.markers.accept(raw)
                     if self.printed not in draft.printed_pages:
                         draft.printed_pages.append(self.printed)
                 paragraphs.append(draft)
         _attach_sidenotes(paragraphs, notes)
+
+    def _paragraph_kind(self, text: str) -> BlockKind:
+        for prefix, kind in self.profile.paragraph_kinds.items():
+            if text.startswith(prefix):
+                return kind
+        return "paragraph"
 
     def _add(
         self, kind: BlockKind, text: str, page: ParsedPage, bbox: BBox, image_key: str | None = None
@@ -173,14 +182,21 @@ class _Builder:
     def _heading(self, raw: str, page: ParsedPage, bbox: BBox) -> None:
         heading = split_run_together(raw.strip(" :"), self.vocab)
         upper = heading.upper()
-        if _CHAPTER.match(upper):
+        rules = self.rules
+        if rules.chapter and rx(rules.chapter).match(upper):
             # Chapters are strictly sequential; a different numeral is an OCR misread.
             number = (self.position.chapter or 0) + 1
             self.position = _Position("chapter", self.position.part, number)
             self.awaiting = "chapter_title"
             return
         if self.awaiting == "chapter_title":
-            title = title_case(_prefer_toc(heading, self.toc.get(self.position.chapter or 0)))
+            title = title_case(
+                _prefer_toc(
+                    heading,
+                    self.toc.get(self.position.chapter or 0),
+                    rules.contents_title_min_similarity,
+                )
+            )
             self.position = replace(self.position, chapter_title=title)
             self.chapters.append(
                 Chapter(
@@ -192,7 +208,7 @@ class _Builder:
             )
             self.awaiting = ""
             return
-        part = _PART.match(upper)
+        part = rx(rules.part).match(upper) if rules.part else None
         if part:
             rest = heading[part.end() :].strip(" —-")
             self.position = replace(self.position, part=f"Part {part.group(1)}")
@@ -209,14 +225,17 @@ class _Builder:
             )
             self.awaiting = ""
             return
-        for name, kind in _BACK_MATTER.items():
+        for name, kind in rules.back_matter.items():
             if upper.startswith(name):
-                self.position = _Position(kind, section=title_case(name))
+                group = f"Appendix: {title_case(name)}" if kind == "appendix" else None
+                self.position = _Position(kind, section=title_case(name), group=group)
                 return
-        if self.position.section_kind == "appendix":
+        if self.position.group:
             self.position = replace(self.position, section=title_case(heading))
         elif self.position.chapter is None:
-            kind: SectionKind = "introduction" if upper == "INTRODUCTION" else "front_matter"
+            kind: SectionKind = (
+                "introduction" if upper in rules.introduction else rules.start_section
+            )
             self.position = _Position(kind, self.position.part, section=title_case(heading))
         self._add("heading", heading, page, bbox)
 
@@ -252,32 +271,35 @@ class _Builder:
         return blocks
 
 
-def build_document(pages: list[ParsedPage]) -> CleanDocument:
-    return _Builder(pages).build()
+def build_document(
+    pages: list[ParsedPage],
+    profile: DocumentProfile,
+    fix_caption: CaptionFixer = str.strip,
+) -> CleanDocument:
+    return _Builder(pages, profile, fix_caption).build()
 
 
-def _table_of_contents(pages: list[ParsedPage]) -> dict[int, str]:
+def _table_of_contents(pages: list[ParsedPage], rules: HeadingRules) -> dict[int, str]:
+    if not (rules.contents_heading and rules.contents_entry):
+        return {}
+    entry = rx(rules.contents_entry)
     for page in pages:
-        if any(i.text.strip().upper() == "CONTENTS" for i in page.items):
-            entries = (_TOC_ENTRY.match(i.text.strip()) for i in page.items)
-            return {roman_to_int(m.group(1)): m.group(2).strip() for m in entries if m}
+        if any(i.text.strip().upper() == rules.contents_heading for i in page.items):
+            entries = (entry.match(i.text.strip()) for i in page.items)
+            return {_number(m.group(1)): m.group(2).strip() for m in entries if m}
     return {}
 
 
-def _prefer_toc(heading: str, toc_title: str | None) -> str:
-    """Keep the body heading unless it is badly misread compared with the table of contents."""
+def _number(label: str) -> int:
+    return int(label) if label.isdigit() else roman_to_int(label)
+
+
+def _prefer_toc(heading: str, toc_title: str | None, min_similarity: float) -> str:
+    """Keep the body heading unless it is badly misread compared with the contents page."""
     if not toc_title:
         return heading
     similar = SequenceMatcher(None, heading.upper(), toc_title.upper()).ratio()
-    return heading if similar >= TOC_TITLE_MIN_SIMILARITY else toc_title
-
-
-def _paragraph_kind(text: str) -> BlockKind:
-    if text.startswith("Questions."):
-        return "questions"
-    if text.startswith("Remember."):
-        return "remember"
-    return "paragraph"
+    return heading if similar >= min_similarity else toc_title
 
 
 def _attach_sidenotes(paragraphs: list[_Draft], notes: list[tuple[BBox, str]]) -> None:

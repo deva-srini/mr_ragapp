@@ -8,7 +8,9 @@ from rich.console import Console
 from core.config import load_settings
 
 app = typer.Typer(help="Public Health Knowledge Assistant", no_args_is_help=True)
-ingest_app = typer.Typer(help="Ingest the source PDF into a reviewed, versioned index.")
+ingest_app = typer.Typer(
+    help="Ingest documents into reviewed, versioned indexes (one per document)."
+)
 eval_app = typer.Typer(help="Evaluate the answer engine against the golden dataset.")
 config_app = typer.Typer(help="Inspect the resolved configuration.")
 
@@ -41,14 +43,17 @@ def config_show() -> None:
 
 @ingest_app.command("run")
 def ingest_run(
-    source: Path = typer.Option(..., exists=True, dir_okay=False, help="Path to the source PDF."),
+    doc_id: str = typer.Argument(..., help="Document id: a profile in config/documents/."),
+    source: Path | None = typer.Option(
+        None, exists=True, dir_okay=False, help="PDF to ingest. Default: the profile's source."
+    ),
     force_ocr: bool = typer.Option(False, help="Re-run OCR even if pages for this PDF exist."),
     review: bool = typer.Option(True, help="Stop for review. --no-review is refused in prod."),
 ) -> None:
-    """Build a new index version from the PDF; it waits for review (needs the `ingest` extra)."""
-    from ingestion.flow import ingest_flow  # imported lazily: the API image has no Docling
+    """Build a new index version for one document; it waits for review (needs `ingest` extra)."""
+    from ingestion.flow import ingest_flow_for  # imported lazily: the API image has no Docling
 
-    run_id = ingest_flow(source, force_ocr=force_ocr, review=review)
+    run_id = ingest_flow_for(doc_id)(source, force_ocr=force_ocr, review=review)
     if review:
         console.print(
             f"Run [bold]{run_id}[/bold] is waiting for review. "
@@ -56,6 +61,27 @@ def ingest_run(
         )
     else:
         console.print(f"Run [bold]{run_id}[/bold] finished and was activated.")
+
+
+@ingest_app.command("docs")
+def ingest_docs() -> None:
+    """List the registered documents and their live index."""
+    from rich.table import Table
+
+    from core.storage.object_store import make_object_store
+    from core.storage.snapshot import Manifest, active_pointer
+    from ingestion.profile import load_profile, profile_ids
+
+    store = make_object_store(load_settings())
+    table = Table("Document", "Title", "Source", "Live index", "Chunks")
+    for doc_id in profile_ids():
+        profile = load_profile(doc_id)
+        live, chunks = "—", ""
+        if store.exists(active_pointer(doc_id)):
+            manifest = Manifest.model_validate_json(store.get_bytes(active_pointer(doc_id)))
+            live, chunks = manifest.index_version, str(manifest.chunk_count)
+        table.add_row(doc_id, profile.title, str(profile.source), live, chunks)
+    console.print(table)
 
 
 @ingest_app.command("runs")
@@ -89,7 +115,7 @@ def ingest_runs(limit: int = typer.Option(10, help="How many recent runs to show
 
 @ingest_app.command("approve")
 def ingest_approve(run_id: str) -> None:
-    """Make a reviewed run's index the live index."""
+    """Make a reviewed run's index its document's live index."""
     from ingestion.review import approve
 
     version = approve(run_id, load_settings())
@@ -105,3 +131,15 @@ def ingest_reject(
 
     reject(run_id, load_settings(), reason)
     console.print(f"Run [bold]{run_id}[/bold] rejected.")
+
+
+@ingest_app.command("activate")
+def ingest_activate(
+    doc_id: str,
+    index_version: str = typer.Option(..., help="An existing index version of this document."),
+) -> None:
+    """Switch a document's live index to an earlier approved version (rollback)."""
+    from ingestion.review import activate
+
+    activate(doc_id, index_version, load_settings())
+    console.print(f"[bold]{doc_id}[/bold] now uses index [bold]{index_version}[/bold].")

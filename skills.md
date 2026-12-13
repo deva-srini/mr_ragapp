@@ -394,3 +394,32 @@ corrected by hand.
   and refactoring now, before T10 (over finishing P0 first), both as Claude recommended; the
   author accepted the V2 deferrals (automatic profiles, per-document event triggers, choosing
   documents in the UI). The architecture docs are updated at Checkpoint D as already planned.
+
+### 23. T9b — per-document workflows and indexes — 2026-12-13
+
+- **Goal:** implement spec v2.0: generic pipeline, per-document profile and subclass, one Prefect
+  flow and one index per document, with no change to the book's output.
+- **Tools / models:** Claude Code (Opus 5.5). No paid API calls: the real re-run came entirely
+  from the figure, metadata and embedding caches.
+- **Key prompts:** "go" (after reviewing spec v2.0).
+- **AI output:** `ingestion/profile.py` (`DocumentProfile`) and
+  `config/documents/principles_of_public_health.yaml` (all book-specific patterns and zones);
+  `ingestion/pipeline.py` (`IngestionPipeline`, stages as methods); `ingestion/documents/`
+  (registry + `PrinciplesOfPublicHealthPipeline`, which only normalises "FiG." captions);
+  `flow.py` now a factory for `ingest-<doc_id>` flows; `clean.py`, `structure.py`, `ocr.py`,
+  `figures.py`, `chunking/section.py` take rules as parameters; new `body` section kind for
+  documents without chapter rules; page rendering for PDFs that aren't single-JPEG scans; index
+  version `<doc_id>--section-<run_id>`, collection per document, `state/active/<doc_id>.json`;
+  CLI `ingest run <doc_id>`, `ingest docs`, `ingest activate <doc_id>`.
+- **Validation:** baseline of `document.json`, `document.md` and `section.jsonl` saved before the
+  refactor; the real re-run is byte-identical (chunks differ only in `index_version`). New tests:
+  a born-digital two-page PDF (`scripts/make_generic_sample.py`) through the base pipeline with
+  a minimal profile (body sections, running header dropped, right page citations); approving one
+  document leaves another's pointer alone; rollback refuses unapproved and other documents'
+  versions. 98 unit + 18 integration tests pass; ruff and pyright clean.
+- **Corrections / decisions:** Claude's first `activate` would have put any staged index live,
+  a way around review; caught before commit and limited to previously approved versions. The
+  subclass turned out smaller than the spec's example (contents check and page-label correction
+  are generic), so the spec went to v2.1 to say what was built. The old pending run
+  `20261213091529-4c8747` uses the old layout; the author should reject it and review the new
+  run `20261213115300-065f29`.

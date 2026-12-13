@@ -5,12 +5,15 @@ import pytest
 from ingestion.clean import (
     MarkerSequence,
     fix_border_characters,
-    is_furniture,
+    is_clutter,
     join_hyphenation,
-    normalise_caption,
     roman_to_int,
     split_marker,
 )
+from ingestion.documents.principles_of_public_health import PrinciplesOfPublicHealthPipeline
+from ingestion.profile import load_profile
+
+BOOK = load_profile("principles_of_public_health")
 
 
 @pytest.mark.parametrize(
@@ -24,7 +27,7 @@ from ingestion.clean import (
     ],
 )
 def test_split_marker(text: str, expected: tuple[str | None, str]) -> None:
-    assert split_marker(text) == expected
+    assert split_marker(text, BOOK.page_label) == expected
 
 
 def test_marker_sequence_corrects_misreads() -> None:
@@ -49,12 +52,17 @@ def test_marker_sequence_corrects_misreads() -> None:
         "The Project Gutenberg eBook of Principles of Public Health, by Thomas Tuttle.",
     ],
 )
-def test_furniture_is_detected(text: str) -> None:
-    assert is_furniture(text)
+def test_page_clutter_is_detected(text: str) -> None:
+    assert is_clutter(text, BOOK.clutter)
 
 
-def test_body_text_is_not_furniture() -> None:
-    assert not is_furniture("Milk is another important article of food.")
+def test_body_text_is_not_clutter() -> None:
+    assert not is_clutter("Milk is another important article of food.", BOOK.clutter)
+
+
+def test_without_patterns_nothing_is_clutter_or_a_label() -> None:
+    assert not is_clutter("40/123", [])
+    assert split_marker("[57] Many boys", None) == (None, "[57] Many boys")
 
 
 @pytest.mark.parametrize(
@@ -66,7 +74,8 @@ def test_body_text_is_not_furniture() -> None:
     ],
 )
 def test_normalise_caption(text: str, expected: str) -> None:
-    assert normalise_caption(text) == expected
+    pipeline = PrinciplesOfPublicHealthPipeline(BOOK, settings=object())  # type: ignore[arg-type]
+    assert pipeline.normalise_caption(text) == expected
 
 
 VOCAB = Counter({"disease": 40, "germ": 30, "germs": 50, "fundamental": 2, "well": 20, "known": 9})
@@ -119,7 +128,7 @@ def test_one_off_misreads_do_not_count_as_words() -> None:
 
 
 def test_misread_marker_is_still_a_marker_and_gets_the_expected_number() -> None:
-    assert split_marker("[s6]") == ("s6", "")
+    assert split_marker("[s6]", BOOK.page_label) == ("s6", "")
     seq = MarkerSequence()
     seq.accept("95")
     assert seq.accept("s6") == "96"
@@ -128,11 +137,16 @@ def test_misread_marker_is_still_a_marker_and_gets_the_expected_number() -> None
 def test_inline_markers_are_removed_and_returned() -> None:
     from ingestion.clean import extract_inline_markers
 
-    labels, text = extract_inline_markers("The walls of a barn [24] where cows are milked")
+    labels, text = extract_inline_markers(
+        "The walls of a barn [24] where cows are milked", BOOK.inline_page_label
+    )
 
     assert labels == ["24"]
     assert text == "The walls of a barn where cows are milked"
-    assert extract_inline_markers("no markers (1) here") == ([], "no markers (1) here")
+    assert extract_inline_markers("no markers (1) here", BOOK.inline_page_label) == (
+        [],
+        "no markers (1) here",
+    )
 
 
 def test_hyphens_lost_at_line_breaks_are_restored_from_the_book() -> None:

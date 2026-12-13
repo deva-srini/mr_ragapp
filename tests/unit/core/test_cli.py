@@ -24,7 +24,10 @@ def test_config_show_masks_secrets(monkeypatch) -> None:
 
 
 def test_ingest_run_requires_an_existing_source(tmp_path) -> None:
-    result = runner.invoke(app, ["ingest", "run", "--source", str(tmp_path / "missing.pdf")])
+    result = runner.invoke(
+        app,
+        ["ingest", "run", "principles_of_public_health", "--source", str(tmp_path / "x.pdf")],
+    )
 
     assert result.exit_code != 0
 
@@ -32,7 +35,7 @@ def test_ingest_run_requires_an_existing_source(tmp_path) -> None:
 def test_ingest_review_commands_are_listed() -> None:
     result = runner.invoke(app, ["ingest", "--help"])
 
-    for command in ("run", "runs", "approve", "reject"):
+    for command in ("run", "docs", "runs", "approve", "reject", "activate"):
         assert command in result.output
 
 
@@ -45,7 +48,9 @@ def test_no_review_is_refused_in_prod(monkeypatch, tmp_path) -> None:
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4")
 
-    result = runner.invoke(app, ["ingest", "run", "--source", str(pdf), "--no-review"])
+    result = runner.invoke(
+        app, ["ingest", "run", "principles_of_public_health", "--source", str(pdf), "--no-review"]
+    )
 
     assert result.exit_code != 0
     assert "review" in repr(result.exception)

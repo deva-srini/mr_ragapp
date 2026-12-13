@@ -170,9 +170,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Registry `doc_id` → (class, profile); Prefect flow factory `ingest-<doc_id>`; CLI `ingest run <doc_id>`, `ingest docs`, `ingest activate <doc_id>`.
 - Index per document: `index_version` = `<doc_id>--section-<run_id>`, collection named after `doc_id`, pointer `state/active/<doc_id>.json`; review/approve/reject per document.
 **Acceptance criteria:**
-- [ ] This book's `document.json` and `chunks/section.jsonl` are identical before and after the refactor (regression check; no API cost thanks to caches).
-- [ ] A second, differently laid-out test PDF ingests through the base pipeline with a minimal profile and gives non-empty, page-cited chunks.
-- [ ] Approving one document's run changes only that document's pointer.
+- [x] This book's `document.json` and `chunks/section.jsonl` are identical before and after the refactor (regression check; no API cost thanks to caches).
+- [x] A second, differently laid-out test PDF ingests through the base pipeline with a minimal profile and gives non-empty, page-cited chunks.
+- [x] Approving one document's run changes only that document's pointer.
 **Verification:** `uv run pytest -q` · regression diff of `document.json` / `section.jsonl` · real re-run left in `awaiting_review`
 **Dependencies:** T9
 **Files:** `src/ingestion/{pipeline.py,profile.py,flow.py,clean.py,structure.py,ocr.py,figures.py,review.py}`, `src/ingestion/documents/`, `config/documents/`, `src/core/storage/{chroma.py,snapshot.py}`, `src/core/cli.py`, tests

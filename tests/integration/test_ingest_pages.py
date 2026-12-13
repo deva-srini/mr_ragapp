@@ -14,11 +14,18 @@ from core.config import Settings
 from core.models import ParsedPage
 from core.storage.object_store import LocalObjectStore
 from core.storage.sqlite import connect
+from ingestion.documents import pipeline_for
 from ingestion.enrich import ChunkMetadata
 from ingestion.figures import FigureDescription
-from ingestion.flow import INGESTION_DDL, IngestionServices, run_ingestion
+from ingestion.pipeline import IngestionServices
+from ingestion.profile import load_profile
+from ingestion.runs import INGESTION_DDL
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "pdf" / "sample_pages_6_8_22_40_83.pdf"
+# The book's pipeline and profile, pointed at five of its pages.
+SAMPLE = load_profile("principles_of_public_health").model_copy(
+    update={"doc_id": "sample_pages_6_8_22_40_83", "source": FIXTURE}
+)
 
 
 class FakeDescriber:
@@ -45,7 +52,7 @@ def ingested(tmp_path_factory: pytest.TempPathFactory) -> tuple[Settings, str]:
     services = IngestionServices(
         describer=FakeDescriber(), enricher=FakeEnricher(), embedder=FakeEmbedder()
     )
-    run_id = run_ingestion(FIXTURE, settings, services)
+    run_id = pipeline_for("principles_of_public_health", settings, services, profile=SAMPLE).run()
     return settings, run_id
 
 

@@ -10,7 +10,7 @@ import re
 from collections.abc import Iterator
 from itertools import groupby
 
-from core.models import Block, Chunk, CleanDocument, Figure
+from core.models import INDEXABLE_SECTIONS, Block, Chunk, CleanDocument, Figure
 
 STRATEGY = "section"
 MAX_TOKENS = 512
@@ -26,34 +26,42 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48]
 
 
-def chunk_section(doc: CleanDocument) -> list[Chunk]:
+def chunk_section(
+    doc: CleanDocument,
+    max_tokens: int = MAX_TOKENS,
+    indexable_sections: frozenset[str] = INDEXABLE_SECTIONS,
+) -> list[Chunk]:
     figures_by_block: dict[str, list[Figure]] = {}
     for figure in doc.figures:
         if figure.linked_block_id:
             figures_by_block.setdefault(figure.linked_block_id, []).append(figure)
 
     chunks: list[Chunk] = []
-    units = [b for b in doc.blocks if b.indexable and b.kind in ("paragraph", "remember")]
+    units = [
+        b
+        for b in doc.blocks
+        if b.section_kind in indexable_sections and b.kind in ("paragraph", "remember")
+    ]
     for _, section_blocks in groupby(units, key=lambda b: (b.section_kind, b.chapter, b.section)):
         blocks = list(section_blocks)
         name = slug(blocks[0].chapter_title or blocks[0].section or blocks[0].section_kind)
-        for n, group in enumerate(_pack(blocks), start=1):
+        for n, group in enumerate(_pack(blocks, max_tokens), start=1):
             chunks.append(_text_chunk(doc, group, name, n, figures_by_block))
     blocks_by_id = {b.block_id: b for b in doc.blocks}
     for figure in doc.figures:
-        if figure.section_kind in ("introduction", "chapter", "appendix") and figure.description:
+        if figure.section_kind in indexable_sections and figure.description:
             chunks.append(_figure_chunk(doc, figure, blocks_by_id))
     return chunks
 
 
-def _pack(blocks: list[Block]) -> Iterator[list[Block]]:
-    """Whole paragraphs, in order, up to MAX_TOKENS. A paragraph longer than that is split at
+def _pack(blocks: list[Block], max_tokens: int) -> Iterator[list[Block]]:
+    """Whole paragraphs, in order, up to `max_tokens`. A paragraph longer than that is split at
     sentence ends into pieces that keep the original block's identity."""
     group: list[Block] = []
     for block in blocks:
-        for piece in _split_long(block):
+        for piece in _split_long(block, max_tokens):
             joined = "\n\n".join([*(b.text for b in group), piece.text])
-            if group and estimate_tokens(joined) > MAX_TOKENS:
+            if group and estimate_tokens(joined) > max_tokens:
                 yield group
                 group = []
             group.append(piece)
@@ -61,13 +69,13 @@ def _pack(blocks: list[Block]) -> Iterator[list[Block]]:
         yield group
 
 
-def _split_long(block: Block) -> list[Block]:
-    if estimate_tokens(block.text) <= MAX_TOKENS:
+def _split_long(block: Block, max_tokens: int) -> list[Block]:
+    if estimate_tokens(block.text) <= max_tokens:
         return [block]
     pieces: list[str] = []
     current = ""
     for sentence in _SENTENCE_END.split(block.text):
-        if current and estimate_tokens(current + " " + sentence) > MAX_TOKENS:
+        if current and estimate_tokens(current + " " + sentence) > max_tokens:
             pieces.append(current)
             current = sentence
         else:

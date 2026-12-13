@@ -1,0 +1,58 @@
+# Document profile for "Principles of Public Health" (1910), spec §5.0.
+# The PDF is a browser printout of the Gutenberg HTML: every page is a scan with a browser
+# header and footer, printed page labels like "[57]", side-notes in the right margin and
+# captioned figures. Findings behind these rules: docs/experiments/spike-ocr.md.
+
+doc_id: principles_of_public_health
+title: Principles of Public Health
+source: raw/principles_of_public_health.pdf
+
+ocr:
+  mode: force  # no text layer
+  lang: [en]
+  images_scale: 2.0
+
+clutter:
+  - '(?i)\*\*\*\s*(START|END) OF THE PROJECT GUTENBERG'
+  - '(?i)gutenberg\.org/'
+  - '^\d{1,3}/123$'                              # browser footer page counter
+  - '^\d{1,2}/\d{1,2}/\d{2},\s*\d{1,2}:\d{2}'    # browser header date and time
+  - '(?i)^The Project Gutenberg eBook of'
+
+# "[57]" starts an item; OCR sometimes misreads a digit ("[s6]") or the bracket ("[57|").
+page_label: '(?i)^\[\s*(?:Pg\s*)?([0-9]{1,3}|[a-z][0-9]{1,2}|[0-9]{1,2}[a-z]|[ivxlc]{1,6})\s*[\]|]\s*'
+inline_page_label: '\s*\[\s*(?:Pg\s*)?([0-9]{1,3})\s*\]\s*'
+page_label_max_step: 6
+
+sidenotes:
+  min_left_ratio: 0.75
+  box_max_width_ratio: 0.2
+  box_max_height: 60
+
+paragraph_kinds:
+  "Questions.": questions
+  "Remember.": remember
+
+headings:
+  chapter: '^CHAPTER\s*([IVXL]+)$'
+  part: '^PART\s*(I{1,3})\b'
+  contents_heading: CONTENTS
+  contents_entry: '^([IVXL]+)\.\s+(.+)$'
+  contents_title_min_similarity: 0.85
+  introduction: [INTRODUCTION]
+  back_matter:
+    A SUMMARY OF ANATOMY: appendix
+    NOTES TO THE TEACHER: teacher_notes
+    INDEX: index
+    FOOTNOTES: footnotes
+  start_section: front_matter
+
+figures:
+  caption_start: '^F[iI][gG][sS]?\.\s*\d'
+  numbers: '^FIGS?\.\s*([\d\s,and]+?)\.'
+  mention: '(?i)\bFig(?:ure)?s?\.?\s+(\d+)(?:\s*(?:and|,)\s*(\d+))?'
+
+chunking:
+  strategy: section
+  max_tokens: 512
+  indexable_sections: [introduction, chapter, appendix]

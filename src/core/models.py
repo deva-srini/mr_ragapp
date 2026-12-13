@@ -42,11 +42,19 @@ class ParsedPage(BaseModel):
     ocr_engine: str
 
 
+# "body": a section of a document whose profile has no chapter rules (spec §5.0)
 SectionKind = Literal[
-    "front_matter", "introduction", "chapter", "appendix", "teacher_notes", "index", "footnotes"
+    "front_matter",
+    "introduction",
+    "chapter",
+    "body",
+    "appendix",
+    "teacher_notes",
+    "index",
+    "footnotes",
 ]
 BlockKind = Literal["heading", "paragraph", "caption", "picture", "questions", "remember"]
-INDEXABLE_SECTIONS: frozenset[str] = frozenset({"introduction", "chapter", "appendix"})
+INDEXABLE_SECTIONS: frozenset[str] = frozenset({"introduction", "chapter", "body", "appendix"})
 
 
 class Block(BaseModel):

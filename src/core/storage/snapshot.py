@@ -1,5 +1,6 @@
 """Index snapshots: a packed Chroma folder plus a manifest, shipped through the object store.
-`state/active_index.json` holds the manifest of the live index (spec §5.7)."""
+Each document has its own live index: `state/active/<doc_id>.json` holds its manifest
+(spec §5.7, D-21)."""
 
 import hashlib
 import shutil
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-ACTIVE_POINTER = "state/active_index.json"
+ACTIVE_PREFIX = "state/active/"
 
 
 class Manifest(BaseModel):
@@ -22,6 +23,14 @@ class Manifest(BaseModel):
     sha256: str
     run_id: str
     created_at: str
+
+
+def active_pointer(doc_id: str) -> str:
+    return f"{ACTIVE_PREFIX}{doc_id}.json"
+
+
+def index_version_for(doc_id: str, strategy: str, run_id: str) -> str:
+    return f"{doc_id}--{strategy}-{run_id}"
 
 
 def snapshot_key(index_version: str) -> str:

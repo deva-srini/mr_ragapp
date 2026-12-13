@@ -19,23 +19,20 @@ from PIL import Image
 from rapidocr import RapidOCR
 
 from core.models import BBox, LayoutItem
+from ingestion.profile import OcrRules, SideNoteRules
 
 OCR_ENGINE = "docling+rapidocr"
 
 SaveCrop = Callable[[int, int, bytes], str]  # (pdf_page, picture_index, png) -> object key
 
-# Boxed side-notes ("The loss of sight") are sometimes detected as pictures: small boxes in the
-# right margin. See docs/experiments/spike-ocr.md, adjustment 1.
-MARGIN_LEFT_RATIO = 0.75
-MARGIN_NOTE_MAX_WIDTH_RATIO = 0.2
-MARGIN_NOTE_MAX_HEIGHT = 60
 
-
-def is_margin_note_box(box: BBox, page_width: float) -> bool:
-    return (
-        box.left >= MARGIN_LEFT_RATIO * page_width
-        and box.width <= MARGIN_NOTE_MAX_WIDTH_RATIO * page_width
-        and box.height <= MARGIN_NOTE_MAX_HEIGHT
+def is_margin_note_box(box: BBox, page_width: float, rules: SideNoteRules | None) -> bool:
+    """Boxed side-notes ("The loss of sight") are sometimes detected as pictures: small boxes in
+    the side-note column. See docs/experiments/spike-ocr.md, adjustment 1."""
+    return rules is not None and (
+        box.left >= rules.min_left_ratio * page_width
+        and box.width <= rules.box_max_width_ratio * page_width
+        and box.height <= rules.box_max_height
     )
 
 
@@ -70,28 +67,34 @@ def read_text(png: bytes) -> str:
     )  # union return type; only full OCR has txts
 
 
-def build_converter() -> DocumentConverter:
+def build_converter(rules: OcrRules | None = None) -> DocumentConverter:
+    """`force` OCRs the full page (scans); `auto` keeps the PDF's own text and OCRs only regions
+    without it."""
+    rules = rules or OcrRules()
+    mode = OcrMode.FULL_PAGE if rules.mode == "force" else OcrMode.DEFAULT
     options = PdfPipelineOptions(
         do_ocr=True,
         do_table_structure=False,
         generate_picture_images=True,
-        images_scale=2.0,
-        ocr_options=RapidOcrOptions(lang=["en"], mode=OcrMode.FULL_PAGE),
+        images_scale=rules.images_scale,
+        ocr_options=RapidOcrOptions(lang=rules.lang, mode=mode),
     )
     return DocumentConverter(
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
     )
 
 
-def convert(pdf: Path, converter: DocumentConverter | None = None) -> DoclingDocument:
-    return (converter or build_converter()).convert(pdf).document
+def convert(pdf: Path, rules: OcrRules | None = None) -> DoclingDocument:
+    return build_converter(rules).convert(pdf).document
 
 
 def page_sizes(doc: DoclingDocument) -> dict[int, tuple[float, float]]:
     return {no: (page.size.width, page.size.height) for no, page in doc.pages.items()}
 
 
-def layout_items_by_page(doc: DoclingDocument, save_crop: SaveCrop) -> dict[int, list[LayoutItem]]:
+def layout_items_by_page(
+    doc: DoclingDocument, save_crop: SaveCrop, sidenotes: SideNoteRules | None = None
+) -> dict[int, list[LayoutItem]]:
     """Body items in reading order, grouped by page. Page furniture (header/footer) is skipped."""
     sizes = page_sizes(doc)
     items: dict[int, list[LayoutItem]] = defaultdict(list)
@@ -117,7 +120,7 @@ def layout_items_by_page(doc: DoclingDocument, save_crop: SaveCrop) -> dict[int,
         png = _png(item.get_image(doc))
         image_key = save_crop(page_no, picture_counts[page_no], png) if png else None
         picture_counts[page_no] += 1
-        if png and is_margin_note_box(bbox, page_width):
+        if png and is_margin_note_box(bbox, page_width, sidenotes):
             text = read_text(png)
             if text:
                 items[page_no].append(

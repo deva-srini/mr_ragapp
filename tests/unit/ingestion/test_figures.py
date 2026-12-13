@@ -7,21 +7,22 @@ import pytest
 
 from core.models import CleanDocument, Figure, ParsedPage
 from core.storage.object_store import LocalObjectStore
-from ingestion.figures import FigureDescription, collect_figures, describe_figures, figure_numbers
-from ingestion.structure import build_document
+from ingestion.documents import pipeline_for
+from ingestion.figures import FigureDescription, describe_figures, figure_numbers
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "ocr_pages"
+BOOK = pipeline_for("principles_of_public_health", settings=object())  # type: ignore[arg-type]
 
 
 @cache
 def document() -> CleanDocument:
     pages = [ParsedPage.model_validate_json(p.read_text()) for p in sorted(FIXTURES.glob("*.json"))]
-    return build_document(pages)
+    return BOOK.build_structure(pages)
 
 
 @cache
 def figures() -> dict[str, Figure]:
-    return {f.figure_id: f for f in collect_figures(document())}
+    return {f.figure_id: f for f in BOOK.collect_figures(document())}
 
 
 def block_text(block_id: str | None) -> str:
@@ -38,7 +39,7 @@ def block_text(block_id: str | None) -> str:
     ],
 )
 def test_figure_numbers(caption: str, numbers: list[int]) -> None:
-    assert figure_numbers(caption) == numbers
+    assert figure_numbers(caption, BOOK.profile.figures) == numbers
 
 
 def test_each_captioned_figure_gets_its_pictures() -> None:

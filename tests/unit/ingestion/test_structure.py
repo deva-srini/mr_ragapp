@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 
 from core.models import CleanDocument, ParsedPage
-from ingestion.structure import build_document
+from ingestion.documents import pipeline_for
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "ocr_pages"
+BOOK = pipeline_for("principles_of_public_health", settings=object())  # type: ignore[arg-type]
 
 # Chapter start pages (PDF) and titles, read from the book's table of contents and page images.
 CHAPTERS = {
@@ -28,7 +29,7 @@ CHAPTERS = {
 @cache
 def document() -> CleanDocument:
     pages = [ParsedPage.model_validate_json(p.read_text()) for p in sorted(FIXTURES.glob("*.json"))]
-    return build_document(pages)
+    return BOOK.build_structure(pages)
 
 
 def test_all_33_chapters_in_order_with_start_pages_and_titles() -> None:

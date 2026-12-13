@@ -151,3 +151,16 @@ corrected by hand.
 - **Validation:** manual review by the author.
 - **Corrections / decisions:** the theme borrows colours and typography only, with no logo or
   wording that suggests an official Munich Re product.
+
+### 10. Architecture document added to the plan — 2026-12-13
+
+- **Goal:** give reviewers a visual overview of the system.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "add a note to create html version of the architecture along with high level
+  flow diagrams so that it's visually easy to interpret"; "for fly you can use the fly command".
+- **AI output:** task T19 in `tasks/todo.md` (Markdown + self-contained HTML architecture doc,
+  5 views, spec link as v1.1); T3/T16 note that Claude runs the `fly` commands and imports
+  secrets from `.env` without echoing them.
+- **Validation:** checked by name only that `.env` holds the two keys (values not read).
+- **Corrections / decisions:** the author chose a separate architecture document over adding it
+  to the locked spec.

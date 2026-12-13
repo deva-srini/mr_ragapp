@@ -62,6 +62,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [ ] T1 Project scaffold, config, CLI root
 - [ ] T2 OCR spike on the hard pages (go / adjust decision)
 - [ ] T3 Walking-skeleton deploy to Fly (`/healthz` + placeholder page)
+- [ ] T19 Architecture document: `docs/architecture.md` + visual `docs/architecture.html` with flow diagrams
 - [ ] **Checkpoint A**
 
 ### Phase 2 — Ingestion (PDF → local Chroma)
@@ -104,6 +105,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 
 ## Prerequisites (author)
 
+- `ANTHROPIC_API_KEY` and `COHERE_API_KEY` are in `.env` (done). Run `fly auth login` (the session has expired); Claude runs the `fly` commands from there.
 - Accounts and keys: Anthropic, Cohere, Fly.io (plus a Tigris bucket via `fly storage create`). Langfuse and OpenAI are not needed until P1.
 - GitHub repo secrets for CI (T17).
 - Verify golden conversations C01, C02, C03, C13, C15 before T15's result counts.

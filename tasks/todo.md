@@ -41,12 +41,36 @@ Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
 - [ ] `docker build` succeeds and `docker run … serve` answers `/healthz` locally.
 - [ ] The public HTTPS URL returns `/healthz` 200 and the placeholder page.
 **Verification:** `curl https://<app>.fly.dev/healthz`
-**Dependencies:** T1 (needs a Fly account)
+**Dependencies:** T1. The author needs to be logged in with `fly auth login`; Claude runs the `fly` commands (`fly apps create`, `fly volumes create`, `fly deploy`).
 **Files:** `src/answer_engine/api.py`, `web/index.html`, `Dockerfile`, `deploy/fly.api.toml`
 **Scope:** M
 
+### T19: Architecture document — Markdown and HTML with flow diagrams
+**Description:** Write the reviewer-facing architecture overview, in two forms:
+- `docs/architecture.md`: Mermaid diagrams that render on GitHub.
+- `docs/architecture.html`: a single self-contained page with the same content, laid out for easy reading. It uses inline SVG diagrams (no external scripts), works in light and dark mode and at phone width.
+
+Content:
+1. System context: user, chat UI, API, Anthropic, Cohere, Tigris, local Chroma.
+2. Modules (`core`, `ingestion`, `answer_engine`, `evaluation`, `experiments`) and the contracts between them.
+3. Ingestion flow: PDF → OCR → clean → figures → chunks → embeddings → snapshot → review → activate.
+4. Request flow: guardrail ∥ rewrite → retrieve → rerank → generate → output guard.
+5. Deployment view: Fly apps, volume, Tigris paths, SQLite files.
+6. Links to the spec sections.
+
+Follows the `CLAUDE.md` writing rules. It's written from the spec now and updated at Checkpoint D to match what was actually built.
+**Acceptance criteria:**
+- [ ] Both files exist with the 5 views. Every diagram matches the spec (module names, flow steps, storage paths).
+- [ ] The HTML opens offline in a browser, is readable in light and dark mode, and has no horizontal scroll at 360 px.
+- [ ] Spec bumped to v1.1 with a link to both files (§2) and a change-history row.
+**Verification:** Open `docs/architecture.html` in a browser (desktop and narrow width) · check the Markdown on GitHub
+**Dependencies:** T3 (deployment view reflects the real Fly setup)
+**Files:** `docs/architecture.md`, `docs/architecture.html`, `docs/spec/SPEC.md`, `skills.md`
+**Scope:** S
+
 ### Checkpoint A
 - [ ] Tests, lint and types pass. The public URL is live.
+- [ ] Architecture document (T19) reviewed by the author.
 - [ ] Spike result reviewed with the author. T5/T6 adjusted if needed.
 
 ---
@@ -242,7 +266,7 @@ Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
 
 ### T16: Production deploy
 **Description:**
-- Create the Tigris bucket (`fly storage create`) and set secrets.
+- Claude creates the Tigris bucket with `fly storage create -a ragapp-api`, which sets the `AWS_*` and `BUCKET_NAME` secrets on the app. It then sets the remaining secrets from `.env` with `fly secrets import`, piped so the values never appear in the chat.
 - Upload the approved snapshot from the local run.
 - Deploy the API. It loads the snapshot on start into its volume.
 - `min_machines_running = 1` while the app is under review.
@@ -281,6 +305,7 @@ Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
 **Scope:** S
 
 ### Checkpoint D — P0 done
+- [ ] `docs/architecture.md` and `docs/architecture.html` updated to match what was built.
 - [ ] Success criteria S-ANS-1, S-ANS-2, S-ANS-3, S-UI-1, S-UI-2, S-DEP-1, S-DEP-2 and S-QA-1 are met, along with the smoke suite.
 - [ ] The public URL works. The README and `skills.md` are complete.
 - [ ] Review with the author before starting P1.

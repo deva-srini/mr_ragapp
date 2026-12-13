@@ -229,3 +229,6 @@ __marimo__/
 
 # evaluation reports (spec §8.3)
 /reports/
+
+# macOS Finder metadata
+.DS_Store

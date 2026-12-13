@@ -301,7 +301,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - `deploy.yml`: on merge to `main`, run the smoke eval, then `fly deploy` if it passes.
 - Secrets are documented.
 **Acceptance criteria:**
-- [ ] A PR shows a green lint/type/test run.
+- [x] A PR shows a green lint/type/test run. *(PR #1, 2026-12-14)*
 - [x] A failing smoke eval blocks the deploy job. *(deploy job `needs: smoke-eval`; seen skipped on failing runs)*
 **Verification:** Open a test PR. Run the deploy workflow once.
 **Dependencies:** T15, T16

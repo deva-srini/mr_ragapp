@@ -60,7 +60,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 
 ### Phase 1 — Foundation and early risks
 - [x] T1 Project scaffold, config, CLI root
-- [ ] T2 OCR spike on the hard pages (go / adjust decision)
+- [x] T2 OCR spike on the hard pages (go / adjust decision)
 - [ ] T3 Walking-skeleton deploy to Fly (`/healthz` + placeholder page)
 - [ ] T19 Architecture document: `docs/architecture.md` + visual `docs/architecture.html` with flow diagrams
 - [ ] **Checkpoint A**

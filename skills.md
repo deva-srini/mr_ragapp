@@ -179,3 +179,18 @@ corrected by hand.
 - **Corrections / decisions:** `ruff format` also reformatted Python snippets inside the locked
   spec; reverted, and `docs/`, `tasks/`, `eval/` and Markdown excluded from ruff. `ask`/`serve`
   commands deferred to the tasks that implement them instead of adding empty stubs.
+
+### 12. T2 — OCR spike with a minimal Docling install — 2026-12-13
+
+- **Goal:** check Docling + RapidOCR on the hardest pages before building ingestion on it.
+- **Tools / models:** Claude Code (Opus 5.5); Docling (`docling-slim` 2.158.0), RapidOCR (ONNX).
+- **Key prompts:** "for Docling can you do a minimal download? I don't want to install everything
+  in docling"; "if possible do T2 and T3 in parallel".
+- **AI output:** optional `ingest` extra with only four `docling-slim` extras (1.2 GB env, no
+  VLM/EasyOCR/Tesseract/Office formats); `scripts/spike_ocr.py`; `docs/experiments/spike-ocr.md`.
+- **Validation:** ran on PDF pages 6, 8, 21, 22, 40, 83 at two OCR scales; word agreement
+  0.92–0.98 against a separate Vision OCR pass; disputed spots checked by viewing page crops.
+- **Corrections / decisions:** the reference OCR was wrong on page 8's `[2]` marker, not
+  RapidOCR. Found 5 handling gaps (boxed side-note read as a picture, glued `[n]` markers,
+  box-border characters, caption casing, unreliable TOC numbers), assigned to T6. Scale 2.0
+  dropped (no gain). T3 ran in parallel in a separate worktree.

@@ -28,8 +28,8 @@ Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
 ### T2: OCR spike on the hard pages
 **Description:** Run Docling (standard pipeline, RapidOCR, 2× upscale) on PDF pages 6 (TOC), 8 (two figures + side-notes), 21–22 (figures beside text), 40 (figure + boxed side-notes) and 83 (chart figure). Record what comes out. This is a throwaway script, not product code.
 **Acceptance criteria:**
-- [ ] `docs/experiments/spike-ocr.md` records, per page: text quality by eye, whether side-notes come out as separate blocks, whether figures and captions are detected, header/footer handling, and seconds/page.
-- [ ] A go / adjust decision is written down, e.g. "side-notes need a position rule in T6" or "switch to Tesseract".
+- [x] `docs/experiments/spike-ocr.md` records, per page: text quality by eye, whether side-notes come out as separate blocks, whether figures and captions are detected, header/footer handling, and seconds/page.
+- [x] A go / adjust decision is written down, e.g. "side-notes need a position rule in T6" or "switch to Tesseract".
 **Verification:** Manual: compare the output with the page images.
 **Dependencies:** T1
 **Files:** `scripts/spike_ocr.py`, `docs/experiments/spike-ocr.md`

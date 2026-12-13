@@ -17,6 +17,11 @@ dependencies = [
 [project.scripts]
 ragapp = "core.cli:app"
 
+[project.optional-dependencies]
+ingest = [
+    "docling-slim[convert-core,feat-ocr-rapidocr-onnx,format-pdf,models-local]==2.158.0",
+]
+
 [dependency-groups]
 dev = [
     "httpx>=0.28",

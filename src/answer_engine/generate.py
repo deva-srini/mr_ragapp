@@ -13,6 +13,7 @@ Figure descriptions are model-written and never part of the quotable texts. A ma
 longer than `MAX_QUOTE_WORDS` is cut to its first words rather than dropped.
 """
 
+import logging
 import re
 import unicodedata
 from collections.abc import Callable, Sequence
@@ -20,13 +21,15 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 import anthropic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from answer_engine.retrieve import RetrievedChunk
 from answer_engine.streaming import AnswerTextExtractor, StreamSink
 from core.llm import FALLBACK_BETA
 from core.models import Chunk
 from core.prompts import Prompt
+
+log = logging.getLogger(__name__)
 
 ANSWER_PROMPT = "answer.v1"
 FALLBACK_ANSWER = "I couldn't find a well-supported answer in the book."
@@ -374,22 +377,32 @@ class ClaudeAnswerModel:
     def generate(
         self, question: str, context: str, feedback: str | None = None
     ) -> GeneratedAnswer | None:
-        response = self.client.beta.messages.parse(**self._request(question, context, feedback))
-        if response.stop_reason == "refusal" or response.parsed_output is None:
+        try:
+            response = self.client.beta.messages.parse(**self._request(question, context, feedback))
+            if response.stop_reason == "refusal" or response.parsed_output is None:
+                return None
+            return response.parsed_output
+        except ValidationError as error:  # cut-off or malformed JSON: no usable answer
+            log.warning("answer model returned unparseable output: %s", error.errors()[0]["msg"])
             return None
-        return response.parsed_output
 
     def stream(
         self, question: str, context: str, feedback: str | None, on_text: Callable[[str], None]
     ) -> GeneratedAnswer | None:
         extractor = AnswerTextExtractor()
-        with self.client.beta.messages.stream(**self._request(question, context, feedback)) as s:
-            for piece in s.text_stream:
-                if text := extractor.feed(piece):
-                    on_text(text)
-            message = s.get_final_message()
-        if self.on_usage:
-            self.on_usage(message.model, message.usage)
-        if message.stop_reason == "refusal" or message.parsed_output is None:
+        try:
+            with self.client.beta.messages.stream(
+                **self._request(question, context, feedback)
+            ) as s:
+                for piece in s.text_stream:
+                    if text := extractor.feed(piece):
+                        on_text(text)
+                message = s.get_final_message()
+            if self.on_usage:
+                self.on_usage(message.model, message.usage)
+            if message.stop_reason == "refusal" or message.parsed_output is None:
+                return None
+            return message.parsed_output
+        except ValidationError as error:  # cut-off or malformed JSON: no usable answer
+            log.warning("answer model returned unparseable output: %s", error.errors()[0]["msg"])
             return None
-        return message.parsed_output

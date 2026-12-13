@@ -118,6 +118,7 @@ class Retriever:
         search: Search = "dense",
         dense_weight: float = 0.7,
         fusion_depth: int = 100,
+        rerank_each_query: bool = False,
     ) -> None:
         self.indexes = indexes
         self.embedder = embedder
@@ -127,6 +128,7 @@ class Retriever:
         self.search = search
         self.dense_weight = dense_weight
         self.fusion_depth = fusion_depth
+        self.rerank_each_query = rerank_each_query
 
     def _candidates(self, queries: Sequence[str]) -> list[_Candidate]:
         # Take the indexes once, so a swap in the middle of a request can't mix versions.
@@ -164,7 +166,15 @@ class Retriever:
         pool = self._candidates([query, *extra_queries])
         if not pool:
             return []
-        ranked = self.reranker.rerank(query, [c.chunk.text for c in pool], top_n=self.final_k)
+        documents = [c.chunk.text for c in pool]
+        if self.rerank_each_query and extra_queries:
+            scores: dict[int, float] = {}
+            for text in [query, *extra_queries]:
+                for i, score in self.reranker.rerank(text, documents, top_n=len(documents)):
+                    scores[i] = max(scores.get(i, 0.0), score)
+            ranked = sorted(scores.items(), key=lambda s: -s[1])
+        else:
+            ranked = self.reranker.rerank(query, documents, top_n=self.final_k)
         best = [(pool[i], score) for i, score in ranked[: self.final_k]]
         parents = _parents(best)
         results: dict[tuple[str, str], RetrievedChunk] = {}
@@ -220,4 +230,5 @@ def retriever_from_settings(settings: Settings, indexes: IndexSource) -> Retriev
         search=r.search,
         dense_weight=r.dense_weight,
         fusion_depth=r.fusion_depth,
+        rerank_each_query=r.rerank_each_query,
     )

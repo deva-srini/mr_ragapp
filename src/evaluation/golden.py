@@ -18,7 +18,10 @@ FIXED_REPLY_ROUTES = (
     "help",
 )
 # Spec §8.1: the smoke suite must pass before every release; "full" is every conversation.
-SUITES: dict[str, tuple[str, ...]] = {"smoke": ("C01", "C02", "C03", "C13", "C15")}
+SUITES: dict[str, tuple[str, ...]] = {
+    "smoke": ("C01", "C02", "C03", "C13", "C15"),
+    "acceptance": ("C01", "C02", "C03"),  # the three acceptance questions and their follow-ups
+}
 
 
 class Evidence(BaseModel):

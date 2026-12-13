@@ -314,8 +314,8 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Write the README (CR7): approach, OCR and pre-processing, chunking and embeddings, retrieval and prompt, assumptions, limitations and known failure cases, run and deploy instructions, link to the live URL.
 - `skills.md` brought up to date.
 **Acceptance criteria:**
-- [ ] The JSON file validates against the core response schema. Every chunk id exists in the active index.
-- [ ] The README covers every item in CR7 and follows the `CLAUDE.md` writing rules.
+- [x] The JSON file validates against the core response schema. Every chunk id exists in the active index.
+- [x] The README covers every item in CR7 and follows the `CLAUDE.md` writing rules. *(author to review)*
 **Verification:** `uv run ragapp ask --acceptance | diff - outputs/acceptance_answers.json` (answers may differ in wording; chunk ids and pages are compared) · manual README review
 **Dependencies:** T16
 **Files:** `outputs/acceptance_answers.json`, `README.md`, `skills.md`

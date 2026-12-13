@@ -1,0 +1,263 @@
+{
+  "index_version": "principles_of_public_health--hierarchical-20261213131746-6eadad",
+  "generated_at": "2026-12-13T15:00:38+00:00",
+  "answers": [
+    {
+      "question": "What are the main ways to fight disease germs according to the book?",
+      "answer": "The book names three main ways to fight disease germs. First, keep your body so well and strong that germs cannot live and grow in it. Second, keep germs out of your body. Third, stop germs from piling up in the world by killing as many of them as possible. The book also says a \"run-down\" condition lets germs get in and grow, so we must learn to keep our bodies strong. Later chapters give practical examples of keeping germs out and destroying them: keep away from sickrooms, boil things used by the sick, wash hands after touching the sick, cover coughs and sneezes with a handkerchief, and never spit on floors or sidewalks.",
+      "supporting_chunks": [
+        {
+          "chunk_id": "p008_constant-danger-of-illness_01_P",
+          "page": 8,
+          "printed_page": "2",
+          "quote": "There are three principal ways by which we fight disease germs: first, by keeping our bodies so well and strong that germs cannot live in them; second, by keeping germs out of our bodies; third, by preventing germs from accumulating …",
+          "relevance": 0.8709,
+          "heading_path": "Part I — The Fight for Health > Chapter 1. Constant Danger of Illness",
+          "figure_ids": [
+            "fig1",
+            "fig2"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p008_constant-danger-of-illness_01_P",
+          "page": 9,
+          "printed_page": null,
+          "quote": "We sometimes call this a \"run-down\" condition.",
+          "relevance": 0.8709,
+          "heading_path": "Part I — The Fight for Health > Chapter 1. Constant Danger of Illness",
+          "figure_ids": [
+            "fig1",
+            "fig2"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p051_encouragement-of-disease-by-uncleanly-habits_01_P",
+          "page": 51,
+          "printed_page": "75",
+          "quote": "Everything taken from a sickroom should be boiled before it is used again.",
+          "relevance": 0.4399,
+          "heading_path": "Part II — The Enemies of Health > Chapter 17. Encouragement of Disease by Uncleanly Habits",
+          "figure_ids": [
+            "fig40",
+            "fig41"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p060_transmission-of-disease-through-the-air_01_P",
+          "page": 60,
+          "printed_page": "90",
+          "quote": "Everyone, whether sick or well, ought to hold a handkerchief before the mouth when sneezing or coughing.",
+          "relevance": 0.4302,
+          "heading_path": "Part II — The Enemies of Health > Chapter 20. Transmission of Disease Through the Air",
+          "figure_ids": [
+            "fig47",
+            "fig48"
+          ],
+          "doc_id": "principles_of_public_health"
+        }
+      ],
+      "answerable": true,
+      "confidence": {
+        "score": 0.95,
+        "label": "high",
+        "explanation": "Best cited passage relevance 0.87; 4 of 4 quotes matched the book; answered on attempt 1."
+      },
+      "uncertainty": null,
+      "blocked_reason": null,
+      "trace_id": "e4f2d720601f4ee49a30cf829c9ba271",
+      "id": "AQ1"
+    },
+    {
+      "question": "How does the book describe the importance of pure air and its effect on health?",
+      "answer": "The book says pure air is essential because the body's cells need oxygen, which the blood carries from the air we breathe. Fresh air holds plenty of oxygen and little carbon dioxid, while breathed-out air holds little oxygen and a lot of carbon dioxid. The book calls carbon dioxid very poisonous, so we should never breathe the same air twice. In a closed schoolroom you grow drowsy and cannot pay attention, because the oxygen is used up and you breathe in the poisonous gas. The book urges sleeping with windows open, saying people who shut them sleep badly and often have bad colds. It also warns against poorly ventilated churches, theaters and workshops, saying you may catch a cold there, and notes that better ventilation means fewer doctors' bills and less lost work. Air should also pass through the nose, which moistens, warms and cleans it. The book adds that children who breathe through the mouth, often because of adenoids or large tonsils, may fall behind in school and even become deaf if these are not removed. Its summary is simple: impure air destroys health.",
+      "supporting_chunks": [
+        {
+          "chunk_id": "p035_necessity-for-pure-air-and-how-to-secure-it_02_P",
+          "page": 36,
+          "printed_page": "51",
+          "quote": "Impure air destroys health.",
+          "relevance": 0.6334,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p033_necessity-for-pure-air-and-how-to-secure-it_01_P",
+          "page": 33,
+          "printed_page": "45",
+          "quote": "This carbon dioxid is very poisonous, and would kill the cells if it remained in the blood; hence we should never breathe the same air twice.",
+          "relevance": 0.5337,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [
+            "fig25",
+            "fig26",
+            "fig27",
+            "fig28"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p033_necessity-for-pure-air-and-how-to-secure-it_01_P",
+          "page": 33,
+          "printed_page": "45",
+          "quote": "you will begin to feel drowsy.",
+          "relevance": 0.5337,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [
+            "fig25",
+            "fig26",
+            "fig27",
+            "fig28"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p033_necessity-for-pure-air-and-how-to-secure-it_01_P",
+          "page": 34,
+          "printed_page": null,
+          "quote": "Those people do not sleep well and often have bad colds. You should always sleep with your windows open.",
+          "relevance": 0.5337,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [
+            "fig25",
+            "fig26",
+            "fig27",
+            "fig28"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p033_necessity-for-pure-air-and-how-to-secure-it_01_P",
+          "page": 34,
+          "printed_page": null,
+          "quote": "Better ventilation would be practically equal to an increase in wages, because there would be fewer doctors' bills to pay, and less likelihood of losing work through illness.",
+          "relevance": 0.5337,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [
+            "fig25",
+            "fig26",
+            "fig27",
+            "fig28"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p033_necessity-for-pure-air-and-how-to-secure-it_01_P",
+          "page": 35,
+          "printed_page": "48",
+          "quote": "all the air that goes into your lungs should pass through your nose, in order that it may be moistened, warmed, and cleansed.",
+          "relevance": 0.5337,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [
+            "fig25",
+            "fig26",
+            "fig27",
+            "fig28"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p035_necessity-for-pure-air-and-how-to-secure-it_02_P",
+          "page": 35,
+          "printed_page": "48",
+          "quote": "Children with adenoids and large tonsils are always backward in their school work, and may become deaf if the adenoids and tonsils are not removed.",
+          "relevance": 0.6334,
+          "heading_path": "Part I — The Fight for Health > Chapter 11. Necessity for Pure Air and How to Secure It",
+          "figure_ids": [],
+          "doc_id": "principles_of_public_health"
+        }
+      ],
+      "answerable": true,
+      "confidence": {
+        "score": 0.85,
+        "label": "high",
+        "explanation": "Best cited passage relevance 0.63; 7 of 7 quotes matched the book; answered on attempt 1."
+      },
+      "uncertainty": null,
+      "blocked_reason": null,
+      "trace_id": "d70c6d421d6d4333991befa48c641307",
+      "id": "AQ2"
+    },
+    {
+      "question": "Based on the principles described in the book, explain why preventing germs from entering the body and maintaining a clean environment together are more effective than either measure alone in reducing disease.",
+      "answer": "The book never directly compares the two measures, but it describes how they work together. It says there are three ways to fight germs: keep the body so strong that germs cannot live in it, keep germs out of the body, and stop germs piling up in the world by killing as many as possible. Germs that cause disease come only from a person or animal sick with that disease, so killing the germs that come from the sick means no one else can catch it. Keeping germs out of the body is also practical: people spread germs through the air by coughing, sneezing and spitting, so holding a handkerchief to the mouth and never spitting on floors or sidewalks keeps germs out of the air and out of other people's lungs. A clean environment matters because dirt, damp and darkness give germs a place to grow. A fly carrying germs landing in a dirty yard plants them in a favorable spot, but in a clean, sunny yard they will not even get a start. Dirt itself does not cause disease, but it is an indirect cause. So clean surroundings reduce the germs around us, and careful habits stop the ones that remain from reaching our bodies.",
+      "supporting_chunks": [
+        {
+          "chunk_id": "p008_constant-danger-of-illness_01_P",
+          "page": 8,
+          "printed_page": "2",
+          "quote": "first, by keeping our bodies so well and strong that germs cannot live in them; second, by keeping germs out of our bodies; third, by preventing germs from accumulating in the world",
+          "relevance": 0.388,
+          "heading_path": "Part I — The Fight for Health > Chapter 1. Constant Danger of Illness",
+          "figure_ids": [
+            "fig1",
+            "fig2"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p050_disease-germs_01_P",
+          "page": 50,
+          "printed_page": "75",
+          "quote": "If we kill all the germs that come from people sick with a certain disease, no one else can catch that disease.",
+          "relevance": 0.2662,
+          "heading_path": "Part II — The Enemies of Health > Chapter 16. Disease Germs",
+          "figure_ids": [],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p060_transmission-of-disease-through-the-air_01_P",
+          "page": 60,
+          "printed_page": "90",
+          "quote": "Disease germs get into the air chiefly through careless habits of coughing, sneezing, and spitting, and these careless habits can easily be prevented.",
+          "relevance": 0.3233,
+          "heading_path": "Part II — The Enemies of Health > Chapter 20. Transmission of Disease Through the Air",
+          "figure_ids": [
+            "fig47",
+            "fig48"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p051_encouragement-of-disease-by-uncleanly-habits_01_P",
+          "page": 52,
+          "printed_page": "78",
+          "quote": "in damp, dark places they grow very fast.",
+          "relevance": 0.3134,
+          "heading_path": "Part II — The Enemies of Health > Chapter 17. Encouragement of Disease by Uncleanly Habits",
+          "figure_ids": [
+            "fig40",
+            "fig41"
+          ],
+          "doc_id": "principles_of_public_health"
+        },
+        {
+          "chunk_id": "p051_encouragement-of-disease-by-uncleanly-habits_01_P",
+          "page": 52,
+          "printed_page": "78",
+          "quote": "Let a fly with germs on its feet alight in a clean yard where sunshine can reach every corner, and what chance will the germs have to grow?",
+          "relevance": 0.3134,
+          "heading_path": "Part II — The Enemies of Health > Chapter 17. Encouragement of Disease by Uncleanly Habits",
+          "figure_ids": [
+            "fig40",
+            "fig41"
+          ],
+          "doc_id": "principles_of_public_health"
+        }
+      ],
+      "answerable": true,
+      "confidence": {
+        "score": 0.76,
+        "label": "high",
+        "explanation": "Best cited passage relevance 0.39; 5 of 5 quotes matched the book; answered on attempt 1."
+      },
+      "uncertainty": "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from the separate points it makes.",
+      "blocked_reason": null,
+      "trace_id": "4b2a0b31ee26472d896fe0e0b3a1653c",
+      "id": "AQ3"
+    }
+  ]
+}

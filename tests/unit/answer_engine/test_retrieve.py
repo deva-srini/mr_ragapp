@@ -204,3 +204,26 @@ def test_children_are_replaced_by_their_parents_once_and_in_rank_order() -> None
     assert [r.chunk_id for r in results] == ["A_P", "B_P", "fig"]
     assert results[0].matched == ("a1", "a2")
     assert index.asked_parents == [["A_P", "B_P"]]  # one fetch per index
+
+
+class QueryWordReranker:
+    """A document containing the query's last word scores 0.8 for "air" and 0.95 otherwise
+    (a strong match for a sub-question); anything else scores 0.1."""
+
+    def rerank(self, query: str, documents: list[str], top_n: int) -> list[tuple[int, float]]:
+        word = query.split()[-1]
+        match = 0.8 if word == "air" else 0.95
+        scored = [(i, match if word in d else 0.1) for i, d in enumerate(documents)]
+        return sorted(scored, key=lambda s: -s[1])[:top_n]
+
+
+def test_rerank_each_query_lets_evidence_for_a_sub_question_through() -> None:
+    hits = [hit(f"a{i}", f"about air {i}", 0.1) for i in range(3)] + [hit("w", "about wounds", 0.5)]
+    index = FakeIndex("book", "v1", hits)
+    plain = Retriever(FakeSource(index), FakeEmbedder(), QueryWordReranker(), 20, 3)
+    each = Retriever(
+        FakeSource(index), FakeEmbedder(), QueryWordReranker(), 20, 3, rerank_each_query=True
+    )
+
+    assert "w" not in [r.chunk_id for r in plain.retrieve("germs in air", ["germs in wounds"])]
+    assert "w" in [r.chunk_id for r in each.retrieve("germs in air", ["germs in wounds"])]

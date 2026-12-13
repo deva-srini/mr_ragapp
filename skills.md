@@ -734,3 +734,21 @@ corrected by hand.
 - **Corrections / decisions:** GitHub refused the required-reviewer rule ("billing plan" —
   private repo on the free plan), so the human gate became a manual trigger of the deploy job;
   a push to `main` still runs checks and the smoke eval.
+
+### 41. CI fixes, AQ3 experiment, unparseable answers, T18 — 2026-12-13
+
+- **Goal:** fix the first failing CI run; try to fix AQ3; README and acceptance answers.
+- **Tools / models:** Claude Code (Opus 5.5); gh; Sonnet, Haiku, Opus judge, Cohere.
+- **Key prompts:** "go ahead. Also push the changes to remote git"; "CI is failing".
+- **AI output:** CPU `torchvision` paired with CPU `torch` on Linux; image probe checks that `app`
+  can write `/data` instead of expecting `app.db`; `retrieval.rerank_each_query` (off) and an
+  `acceptance` eval suite; `ClaudeAnswerModel` returns no answer (→ fallback) on cut-off or
+  malformed JSON instead of raising; README rewritten (CR7); `outputs/acceptance_answers.json`.
+- **Validation:** 265 unit tests pass; AQ3 measured over 3 acceptance runs (experiment log C13:
+  no gain); acceptance answers generated on the live index, every chunk id checked against it.
+- **Corrections / decisions:** Claude's CPU-only PyTorch change broke CI: PyPI's torchvision is
+  built for CUDA torch (`torchvision::nms does not exist`); fixed by taking torchvision from the
+  same CPU index. The CI probe's `app.db` assertion was wrong (created on first API call). The
+  4th AQ3 run exposed an unhandled malformed-JSON answer (would have been a 500 for the user).
+  AQ3 stays below the judge thresholds, so the automatic deploy gate will fail until it is
+  addressed or the thresholds/golden set are revised by the author.

@@ -324,3 +324,24 @@ def test_no_excerpts_means_no_model_call() -> None:
 
     assert result.outcome == "not_covered"
     assert model.calls == []
+
+
+def test_unparseable_model_output_gives_the_fallback_not_an_error() -> None:
+    from pydantic import ValidationError
+
+    from answer_engine.generate import ClaudeAnswerModel, GeneratedAnswer
+    from core.prompts import Prompt
+
+    def broken(**_: object) -> None:
+        GeneratedAnswer.model_validate_json('{"answer": "cut off')  # raises ValidationError
+
+    class Client:
+        class beta:
+            class messages:
+                parse = staticmethod(broken)
+                stream = staticmethod(broken)
+
+    model = ClaudeAnswerModel("m", Prompt("answer.v1", "rules"), Client())  # type: ignore[arg-type]
+    assert model.generate("q", "ctx") is None
+    assert model.stream("q", "ctx", None, lambda _: None) is None
+    assert issubclass(ValidationError, ValueError)

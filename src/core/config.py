@@ -41,6 +41,9 @@ class RetrievalSettings(BaseModel):
     fusion_depth: int = 100  # each list is normalised over its own top N
     top_k: int = 20  # candidates sent to the reranker
     final_k: int = 8
+    # Multi-part questions: rerank against the question and each sub-query, keeping each
+    # candidate's best score, so evidence for every part can reach the top `final_k`.
+    rerank_each_query: bool = False
 
 
 class LimitSettings(BaseModel):

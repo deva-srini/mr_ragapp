@@ -122,6 +122,7 @@ class _Builder:
             doc_version=first.doc_version,
             chapters=self.chapters,
             blocks=blocks,
+            ocr_engine=first.ocr_engine,
         )
 
     def _read_page(self, page: ParsedPage) -> None:

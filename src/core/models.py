@@ -103,3 +103,70 @@ class CleanDocument(BaseModel):
     chapters: list[Chapter]
     blocks: list[Block]
     figures: list[Figure] = []
+    ocr_engine: str = ""
+
+
+ChunkType = Literal["text", "figure"]
+ChunkLevel = Literal["flat", "child", "parent"]
+MetadataValue = str | int | float | bool
+
+
+class Chunk(BaseModel):
+    """A retrievable unit (spec §5.6). `text` is what gets embedded; `body` is the book's own
+    words, which answer quotes are checked against."""
+
+    chunk_id: str  # p{first_pdf_page:03d}_{section_slug}_{n:02d}
+    doc_id: str
+    doc_version: str
+    strategy: str
+    index_version: str = ""
+    chunk_type: ChunkType
+    chunk_level: ChunkLevel = "flat"
+    parent_id: str | None = None
+    text: str
+    body: str
+    pdf_page_start: int
+    pdf_page_end: int
+    printed_pages: list[str]
+    section_kind: SectionKind
+    part: str | None = None
+    chapter: int | None = None
+    chapter_title: str | None = None
+    section: str | None = None
+    heading_path: str
+    sidenotes: list[str] = []
+    figure_ids: list[str] = []
+    block_ids: list[str] = []
+    block_hashes: list[str] = []
+    summary: str = ""
+    keywords: list[str] = []
+    questions: list[str] = []
+    content_hash: str
+    ocr_engine: str = ""
+
+    def chroma_metadata(self) -> dict[str, MetadataValue]:
+        """Chroma metadata must be flat scalars: lists are joined, missing values dropped."""
+        joined = {
+            "printed_pages": "-".join(self.printed_pages[:1] + self.printed_pages[-1:])
+            if len(self.printed_pages) > 1
+            else "".join(self.printed_pages),
+            "sidenotes": " | ".join(self.sidenotes),
+            "figure_ids": ",".join(self.figure_ids),
+            "block_hashes": ",".join(self.block_hashes),
+            "keywords": ", ".join(self.keywords),
+            "questions": " | ".join(self.questions),
+        }
+        scalars = self.model_dump(
+            exclude={
+                "text",
+                "body",
+                "printed_pages",
+                "sidenotes",
+                "figure_ids",
+                "block_ids",
+                "block_hashes",
+                "keywords",
+                "questions",
+            }
+        )
+        return {k: v for k, v in {**scalars, **joined}.items() if v is not None}

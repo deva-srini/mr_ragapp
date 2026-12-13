@@ -14,6 +14,7 @@ from core.config import Settings
 from core.models import ParsedPage
 from core.storage.object_store import LocalObjectStore
 from core.storage.sqlite import connect
+from ingestion.enrich import ChunkMetadata
 from ingestion.figures import FigureDescription
 from ingestion.flow import INGESTION_DDL, IngestionServices, run_ingestion
 
@@ -25,11 +26,17 @@ class FakeDescriber:
         return FigureDescription(description=f"Figure: {caption}", visible_elements=[])
 
 
+class FakeEnricher:
+    def enrich(self, chunk: object) -> ChunkMetadata:
+        return ChunkMetadata(summary="summary", keywords=["k"], questions=["q?"])
+
+
 @pytest.fixture(scope="module")
 def ingested(tmp_path_factory: pytest.TempPathFactory) -> tuple[Settings, str]:
     data_dir = tmp_path_factory.mktemp("data")
     settings = Settings(data_dir=data_dir)
-    run_id = run_ingestion(FIXTURE, settings, IngestionServices(describer=FakeDescriber()))
+    services = IngestionServices(describer=FakeDescriber(), enricher=FakeEnricher())
+    run_id = run_ingestion(FIXTURE, settings, services)
     return settings, run_id
 
 
@@ -118,3 +125,16 @@ def test_figures_are_described_and_stored(ingested: tuple[Settings, str]) -> Non
 
     towel = next(f for f in document.figures if f.figure_id == "fig30-31")
     assert towel.description and towel.description.startswith("Figure: FIGS. 30 and 31.")
+
+
+def test_chunks_with_metadata_are_stored(ingested: tuple[Settings, str]) -> None:
+    from core.models import Chunk
+
+    settings, _ = ingested
+    store = LocalObjectStore(settings.data_dir / "bucket")
+    key = next(k for k in store.list("parsed/") if k.endswith("/chunks/section.jsonl"))
+    chunks = [Chunk.model_validate_json(line) for line in store.get_bytes(key).splitlines()]
+
+    fight = next(c for c in chunks if "three principal ways" in c.body)
+    assert fight.summary == "summary" and fight.keywords == ["k"]
+    assert any(c.chunk_type == "figure" for c in chunks)

@@ -16,6 +16,8 @@ from core.prompts import load_prompt
 from core.storage.object_store import ObjectStore, make_object_store
 from core.storage.sqlite import connect
 from ingestion import ocr
+from ingestion.chunking.section import STRATEGY, chunk_section
+from ingestion.enrich import ChunkEnricher, enrich_chunks
 from ingestion.figures import (
     FigureDescriber,
     collect_figures,
@@ -43,6 +45,7 @@ CREATE TABLE IF NOT EXISTS runs (
 
 
 FIGURE_PROMPT = "figure_description.v1"
+METADATA_PROMPT = "chunk_metadata.v1"
 
 
 @dataclass(frozen=True)
@@ -50,16 +53,24 @@ class IngestionServices:
     """External services the pipeline calls; tests pass fakes so no paid API is used."""
 
     describer: FigureDescriber
+    enricher: ChunkEnricher
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "IngestionServices":
-        from ingestion.claude import ClaudeFigureDescriber, client_from_settings
+        from ingestion.claude import (
+            ClaudeChunkEnricher,
+            ClaudeFigureDescriber,
+            client_from_settings,
+        )
 
         client = client_from_settings(settings)
         return cls(
             describer=ClaudeFigureDescriber(
                 settings.models.figure, load_prompt(FIGURE_PROMPT), client
-            )
+            ),
+            enricher=ClaudeChunkEnricher(
+                settings.models.metadata, load_prompt(METADATA_PROMPT), client
+            ),
         )
 
 
@@ -139,6 +150,26 @@ def run_ingestion(
             document = document.model_copy(update={"figures": figures})
             store.put_bytes(f"{prefix}/document.json", document.model_dump_json().encode())
         metrics.record("figures", len(figures), stage="figures")
+
+        with metrics.timer("chunk"):
+            chunks = chunk_section(document)
+        metrics.record("chunks", len(chunks), stage="chunk", unit="chunks")
+        metrics.record(
+            "figure_chunks", sum(1 for c in chunks if c.chunk_type == "figure"), stage="chunk"
+        )
+
+        with metrics.timer("metadata"):
+            chunks = enrich_chunks(
+                chunks,
+                store,
+                services.enricher,
+                prompt_version=METADATA_PROMPT,
+                model=settings.models.metadata,
+            )
+            store.put_bytes(
+                f"{prefix}/chunks/{STRATEGY}.jsonl",
+                "\n".join(c.model_dump_json() for c in chunks).encode(),
+            )
         status = "succeeded"
     finally:
         summary = {
@@ -147,6 +178,8 @@ def run_ingestion(
             "pictures": metrics.total("pictures", "ocr"),
             "chapters": metrics.total("chapters", "structure"),
             "blocks": metrics.total("blocks", "structure"),
+            "figures": metrics.total("figures", "figures"),
+            "chunks": metrics.total("chunks", "chunk"),
         }
         with connect(db_path, INGESTION_DDL) as conn:
             conn.execute(

@@ -139,9 +139,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Chunk ids `p{page:03d}_{slug}_{n:02d}` and the §5.6 metadata.
 - Sonnet summary, keywords and questions per chunk.
 **Acceptance criteria:**
-- [ ] Chunk ids are stable across two runs on the same input.
-- [ ] No chunk crosses a chapter boundary. The AQ1 sentence ("three principal ways…") sits in one chunk with `pdf_page_start = 8`.
-- [ ] Metadata fields match §5.6 (flat scalars).
+- [x] Chunk ids are stable across two runs on the same input.
+- [x] No chunk crosses a chapter boundary. The AQ1 sentence ("three principal ways…") sits in one chunk with `pdf_page_start = 8`.
+- [x] Metadata fields match §5.6 (flat scalars).
 **Verification:** `uv run pytest -q tests/unit/ingestion/test_chunking.py`
 **Dependencies:** T7
 **Files:** `src/ingestion/chunking/{base.py,section.py}`, `src/ingestion/enrich.py`, `prompts/chunk_metadata.v1.md`, `tests/unit/ingestion/test_chunking.py`

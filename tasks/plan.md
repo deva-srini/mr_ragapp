@@ -70,7 +70,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T5 Page images + OCR → `ParsedPage` per page (Prefect flow skeleton)
 - [x] T6 Cleaning and structure → `document.md` / blocks
 - [x] T7 Figures: crop, caption, link, Sonnet description
-- [ ] T8 `section` chunking + chunk schema + Sonnet metadata
+- [x] T8 `section` chunking + chunk schema + Sonnet metadata
 - [ ] T9 Embeddings, index version, snapshot, review + activate
 - [ ] **Checkpoint B**
 

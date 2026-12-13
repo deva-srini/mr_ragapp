@@ -319,3 +319,22 @@ corrected by hand.
   engine). Refusal falls back to the caption, never an invented description. Known limit:
   figures not named in the text link to the nearest paragraph, which is sometimes the
   neighbour rather than the best match.
+
+### 19. T8 — section chunking, chunk schema, Sonnet metadata — 2026-12-13
+
+- **Goal:** turn the cleaned book into retrievable chunks with the §5.6 schema and metadata.
+- **Tools / models:** Claude Code (Opus 5.5); Claude Sonnet 5.5 (effort low, structured output)
+  for chunk metadata; prompt `prompts/chunk_metadata.v1.md`.
+- **Key prompts:** "go ahead with t19 and phase 2".
+- **AI output:** `Chunk` model with flat Chroma metadata; `ingestion/chunking/section.py`
+  (sections, ≤ 512 tokens, paragraph boundaries, heading path + side-notes in the embedded text,
+  figure descriptions on the linked paragraph, one chunk per figure); `ingestion/enrich.py`
+  (summary, keywords, questions; cached by chunk text); flow stages `chunk` and `metadata`.
+- **Validation:** tests first on the real book (stable unique ids, no section crossing, size
+  limit, AQ1 sentence in one chunk on p. 8, index/questions excluded, figure chunks, flat
+  metadata, enrichment cache); 104 tests pass. Full run: 222 chunks (142 text, median ~420
+  tokens; 80 figure), metadata for all 142 text chunks in 62 s; samples read by hand.
+- **Corrections / decisions:** first size check ignored paragraph separators (513 > 512) — fixed.
+  `section` implemented over cleaned blocks instead of Docling's HybridChunker → spec v1.2.
+  Known limit: a missed `[3]` marker gives the AQ1 chunk printed page 2 instead of 3
+  (citations use PDF pages, so only the secondary label is affected).

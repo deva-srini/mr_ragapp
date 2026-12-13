@@ -173,13 +173,14 @@ def test_verifier_never_accepts_quotes_from_figure_descriptions() -> None:
     assert "book's words" in rejected[0].reason
 
 
-def test_verifier_drops_quotes_over_the_word_limit() -> None:
+def test_verifier_shortens_matched_quotes_over_the_word_limit() -> None:
     long_body = " ".join(f"word{i}" for i in range(60))
     chunks = [retrieved(chunk("p010_long_01", long_body))]
 
     verified, _ = verify_citations(answer(("p010_long_01", long_body)), chunks)
 
-    assert verified == []
+    assert verified[0].quote == " ".join(f"word{i}" for i in range(40)) + " \u2026"
+    assert quote_in(verified[0].quote, [long_body])
 
 
 def test_page_is_the_page_of_the_quoted_paragraph_when_blocks_line_up() -> None:
@@ -196,6 +197,32 @@ def test_page_is_the_page_of_the_quoted_paragraph_when_blocks_line_up() -> None:
 
     assert verified[0].page == 9
     assert verified[0].printed_page == "11"
+
+
+def test_printed_page_is_left_out_when_the_labels_cannot_tell() -> None:
+    # PDF pages 8-9 but only one printed label: it belongs to page 8, not to page 9.
+    two_pages = chunk(
+        "p008_germs_02",
+        "Germs live in dust.\n\nSunlight kills many germs quickly.",
+        pages=(8, 9),
+        printed=["2"],
+        block_ids=["008-04", "009-01"],
+    )
+    verified, _ = verify_citations(
+        answer(("p008_germs_02", "Sunlight kills many germs")), [retrieved(two_pages)]
+    )
+
+    assert verified[0].page == 9
+    assert verified[0].printed_page is None
+
+
+def test_one_page_chunk_with_two_printed_labels_gives_both() -> None:
+    spread = chunk("p033_air_01", GERMS, pages=(33, 33), printed=["45", "46"])
+    verified, _ = verify_citations(
+        answer(("p033_air_01", "keeping germs out of our bodies")), [retrieved(spread)]
+    )
+
+    assert verified[0].printed_page == "45-46"
 
 
 def test_page_falls_back_to_the_first_page_of_the_chunk() -> None:

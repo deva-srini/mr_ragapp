@@ -9,7 +9,8 @@ run, in the same order. This tolerates what models and OCR change harmlessly (ca
 quote marks, dash style, a dropped comma) but rejects any changed, added, dropped or reordered
 word, so a paraphrase never passes. An ellipsis ("..." or "…") splits a quote into parts that must
 each match and appear in order in the same text, each part at least `MIN_QUOTE_WORDS` long.
-Figure descriptions are model-written and never part of the quotable texts.
+Figure descriptions are model-written and never part of the quotable texts. A matched quote
+longer than `MAX_QUOTE_WORDS` is cut to its first words rather than dropped.
 """
 
 import re
@@ -162,7 +163,7 @@ def verify_citations(
         verified.append(
             VerifiedCitation(
                 chunk_id=citation.chunk_id,
-                quote=citation.quote.strip(),
+                quote=_shorten(citation.quote),
                 page=page,
                 printed_page=_printed_page(found.chunk, page),
                 relevance=found.score,
@@ -176,9 +177,6 @@ def _check(citation: Citation, by_id: dict[str, RetrievedChunk]) -> str | None:
     found = by_id.get(citation.chunk_id)
     if found is None:
         return f"chunk id {citation.chunk_id} is not one of the excerpts"
-    words = sum(len(p) for p in _quote_parts(citation.quote))
-    if words > MAX_QUOTE_WORDS:
-        return f"the quote has {words} words; the limit is {MAX_QUOTE_WORDS}"
     if quote_in(citation.quote, found.chunk.quotable_texts()):
         return None
     if quote_in(citation.quote, found.chunk.figure_descriptions):
@@ -187,6 +185,15 @@ def _check(citation: Citation, by_id: dict[str, RetrievedChunk]) -> str | None:
         f"the quote is not word for word in the book's words of {citation.chunk_id} "
         f"(at least {MIN_QUOTE_WORDS} words, copied exactly)"
     )
+
+
+def _shorten(quote: str) -> str:
+    """A matched quote over `MAX_QUOTE_WORDS` keeps its first words and ends in "…": still word
+    for word, and the evidence is kept rather than dropped for its length."""
+    words = quote.split()
+    if len(words) <= MAX_QUOTE_WORDS:
+        return quote.strip()
+    return " ".join(words[:MAX_QUOTE_WORDS]).rstrip(",;:") + " …"
 
 
 def _page_of(quote: str, chunk: Chunk) -> int:
@@ -213,11 +220,22 @@ def _page_of(quote: str, chunk: Chunk) -> int:
 
 
 def _printed_page(chunk: Chunk, page: int) -> str | None:
-    if not chunk.printed_pages:
+    """The printed page label(s) for the quote's PDF page, or None when the chunk can't tell.
+
+    The chunk keeps its printed labels as one list, and a PDF page can carry two of them (scanned
+    spreads) or none (a label OCR missed), so labels can't be matched to PDF pages by position.
+    A one-page chunk gives its labels ("45" or "45-46"); a longer chunk gives its first label for
+    its first page and its last label for its last page, when it has at least two."""
+    labels = chunk.printed_pages
+    if not labels:
         return None
-    if len(chunk.printed_pages) == chunk.pdf_page_end - chunk.pdf_page_start + 1:
-        return chunk.printed_pages[page - chunk.pdf_page_start]
-    return chunk.printed_pages[0]
+    if chunk.pdf_page_start == chunk.pdf_page_end:
+        return labels[0] if len(labels) == 1 else f"{labels[0]}-{labels[-1]}"
+    if page == chunk.pdf_page_start:
+        return labels[0]
+    if page == chunk.pdf_page_end and len(labels) > 1:
+        return labels[-1]
+    return None
 
 
 # --------------------------------------------------------------------------- generator

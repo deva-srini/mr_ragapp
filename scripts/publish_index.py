@@ -4,8 +4,10 @@ can load it once the document's pointer names it (spec §5.7).
 Local ingestion writes `indexes/<index_version>.tar.gz` and `indexes/<index_version>.json` (the
 manifest) to the local object store under `data/bucket/`. This script verifies the archive
 against the manifest's sha256 and uploads both to the bucket named by `BUCKET_NAME`, using the
-standard `AWS_*` variables. It never touches `state/active/`: the pointer only moves through
-review (`ragapp ingest approve` / `activate` run with `STORAGE_BACKEND=tigris`).
+standard `AWS_*` variables. It also uploads what the API serves next to answers for that
+document version: page images, figure crops and `document.json` (files already in the bucket are
+skipped). It never touches `state/active/`: the pointer only moves through review
+(`ragapp ingest approve` / `activate` run with `STORAGE_BACKEND=tigris`).
 
     uv run python scripts/publish_index.py <index_version>
 """
@@ -29,6 +31,20 @@ def main(index_version: str) -> None:
     actual = sha256_of(archive)
     if actual != manifest.sha256:
         sys.exit(f"checksum mismatch for {archive}: {actual} != {manifest.sha256}")
+
+    prefix = f"parsed/{manifest.doc_id}/{manifest.doc_version}/"
+    assets = [
+        key
+        for key in local.list(prefix)
+        if key.endswith(("document.json", ".jpg", ".png"))
+        and ("/pages/" in key or "/pictures/" in key or key.endswith("document.json"))
+    ]
+    uploaded = 0
+    for key in assets:
+        if not remote.exists(key):
+            remote.put_file(key, local.root / key)
+            uploaded += 1
+    print(f"assets: {uploaded} uploaded, {len(assets) - uploaded} already in the bucket")
 
     remote.put_file(snapshot_key(index_version), archive)  # archive first, manifest last
     remote.put_bytes(manifest_key(index_version), manifest.model_dump_json().encode())

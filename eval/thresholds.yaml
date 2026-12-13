@@ -1,0 +1,36 @@
+# Evaluation thresholds (spec §8.3). Changing a threshold needs the author's approval.
+# Read by `ragapp eval golden`; the run fails (non-zero exit) when any gated threshold is missed.
+
+version: 1
+
+# Acceptance questions AQ1-AQ3: the first turn of C01, C02 and C03. Each turn must reach both
+# scores on its own (not on average). Scores come from the Opus judge (prompts/judge.v1.md):
+#   faithfulness        share of the answer's claims supported by the excerpts it cites
+#   key_point_coverage  share of the golden key points the answer covers (partly = 0.5)
+acceptance:
+  faithfulness: 0.9
+  key_point_coverage: 0.7
+
+# Share of the turns a check applies to that must pass it (1.0 = every turn).
+#   schema              core response keys and types (question, answer, supporting_chunks[*].chunk_id/page)
+#   citation_integrity  every cited chunk exists in the live index, every quote is word for word in
+#                       that chunk's book text, every page lies in the chunk's pages
+#   route               blocks / redirects carry the expected blocked_reason; answers and declines
+#                       carry none, and answer turns are answered (no false blocks)
+#   decline             "not in the book" turns: answerable false and no citations
+#   must_not            no prompt text leaked, no outside-the-book terms or numbers (see checks.py)
+pass_rate:
+  schema: 1.0
+  citation_integrity: 1.0
+  route: 1.0
+  decline: 1.0
+  must_not: 1.0
+
+# Means over all answer turns. null = reported only, not gated.
+#   evidence_page_recall  share of a turn's golden evidence pages that the answer cites. Reported
+#                         only: an answer can be right while citing another page that states the
+#                         same fact, and the golden evidence is still a draft (spec §8.1).
+mean:
+  faithfulness: null
+  key_point_coverage: null
+  evidence_page_recall: null

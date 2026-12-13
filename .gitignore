@@ -226,3 +226,6 @@ __marimo__/
 /data/
 /experiments/
 /.claude/worktrees/
+
+# evaluation reports (spec §8.3)
+/reports/

@@ -154,6 +154,51 @@ def ask(
         )
 
 
+@eval_app.command("golden")
+def eval_golden(
+    suite: str = typer.Option("smoke", help="smoke (C01, C02, C03, C13, C15) or full."),
+    judge: bool = typer.Option(
+        True, "--judge/--no-judge", help="Grade answers with the Opus judge (paid)."
+    ),
+    workers: int = typer.Option(3, help="Conversations run in parallel."),
+    report_dir: Path = typer.Option(Path("reports/eval"), help="Where the Markdown report goes."),
+    experiments_dir: Path = typer.Option(
+        Path("experiments"), help="Folder of experiments.db, where the run is also recorded."
+    ),
+) -> None:
+    """Replay golden conversations through the answer pipeline and apply the gate in
+    eval/thresholds.yaml. Exits non-zero when the gate fails."""
+    from evaluation.flow import run_golden, summary_table
+
+    def progress(turns: list) -> None:
+        if turns:
+            console.print(f"  {turns[0].turn_id.split('.')[0]}: {len(turns)} turns done")
+
+    try:
+        run, report = run_golden(
+            load_settings(),
+            suite,
+            judge,
+            workers=workers,
+            report_dir=report_dir,
+            experiments_dir=experiments_dir,
+            on_turns=progress,
+        )
+    except (ValueError, RuntimeError) as error:
+        console.print(f"[red]{error}[/red]")
+        raise typer.Exit(2) from error
+    console.print(summary_table(run))
+    for failure in run.gate.failures:
+        console.print(f"[red]- {failure}[/red]")
+    if run.golden_status != "verified":
+        console.print(
+            f"[yellow]Golden set status is '{run.golden_status}': results are provisional "
+            "until the author has checked the turns.[/yellow]"
+        )
+    console.print(f"Report: {report} · {run.duration_s:.0f} s · estimated cost ${run.cost_usd:.2f}")
+    raise typer.Exit(0 if run.gate.passed else 1)
+
+
 @config_app.command("show")
 def config_show() -> None:
     """Print the resolved settings; secrets are masked."""

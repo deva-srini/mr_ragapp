@@ -52,8 +52,10 @@ class FigureRules(BaseModel):
 
 
 class ChunkingRules(BaseModel):
-    strategy: Literal["section"] = "section"
-    max_tokens: int = 512
+    strategy: Literal["section", "hierarchical"] = "section"
+    max_tokens: int = 512  # `section` chunk size
+    child_tokens: int = 150  # `hierarchical`: searched children
+    parent_tokens: int = 1500  # `hierarchical`: parents sent to the model
     indexable_sections: list[SectionKind] = sorted(INDEXABLE_SECTIONS)  # pyright: ignore
 
 

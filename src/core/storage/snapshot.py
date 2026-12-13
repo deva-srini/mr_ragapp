@@ -18,7 +18,8 @@ class Manifest(BaseModel):
     doc_version: str
     strategy: str
     embed_model: str
-    chunk_count: int
+    chunk_count: int  # searched chunks
+    parent_count: int = 0  # `hierarchical` parents (fetched by id, not searched)
     chromadb_version: str
     sha256: str
     run_id: str

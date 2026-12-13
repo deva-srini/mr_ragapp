@@ -4,7 +4,7 @@ chunks: the corpus is small (hundreds of chunks), so no search engine or library
 import math
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 
 _WORD = re.compile(r"[a-z0-9]+")
 STOP_WORDS = frozenset(
@@ -111,18 +111,18 @@ class BM25:
         return sorted(scores, key=lambda s: -s[1])
 
 
-def rrf(rankings: Sequence[Sequence[int]], k: int = 60) -> list[int]:
+def rrf[K: Hashable](rankings: Sequence[Sequence[K]], k: int = 60) -> list[K]:
     """Reciprocal rank fusion: ids ordered by the sum of 1 / (k + rank) over the rankings."""
-    scores: dict[int, float] = {}
+    scores: dict[K, float] = {}
     for ranking in rankings:
         for rank, item in enumerate(ranking, start=1):
             scores[item] = scores.get(item, 0.0) + 1 / (k + rank)
-    return [item for item, _ in sorted(scores.items(), key=lambda s: (-s[1], s[0]))]
+    return [item for item, _ in sorted(scores.items(), key=lambda s: (-s[1], str(s[0])))]
 
 
-def weighted(
-    dense: Mapping[int, float], keyword: Mapping[int, float], dense_weight: float
-) -> list[int]:
+def weighted[K: Hashable](
+    dense: Mapping[K, float], keyword: Mapping[K, float], dense_weight: float
+) -> list[K]:
     """`w · dense + (1 - w) · keyword`, each min-max normalised over the scores given (pass
     each list's own top candidates); ids missing from one list score 0 there."""
     a, b = _normalise(dense), _normalise(keyword)
@@ -130,10 +130,10 @@ def weighted(
         i: dense_weight * a.get(i, 0.0) + (1 - dense_weight) * b.get(i, 0.0)
         for i in a.keys() | b.keys()
     }
-    return [item for item, _ in sorted(combined.items(), key=lambda s: (-s[1], s[0]))]
+    return [item for item, _ in sorted(combined.items(), key=lambda s: (-s[1], str(s[0])))]
 
 
-def _normalise(scores: Mapping[int, float]) -> dict[int, float]:
+def _normalise[K: Hashable](scores: Mapping[K, float]) -> dict[K, float]:
     if not scores:
         return {}
     low, high = min(scores.values()), max(scores.values())

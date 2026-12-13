@@ -148,9 +148,13 @@ def test_chunks_with_metadata_are_stored(ingested: tuple[Settings, str]) -> None
 
     settings, _ = ingested
     store = LocalObjectStore(settings.data_dir / "bucket")
-    key = next(k for k in store.list("parsed/") if k.endswith("/chunks/section.jsonl"))
+    key = next(k for k in store.list("parsed/") if "/chunks/" in k and k.endswith(".jsonl"))
     chunks = [Chunk.model_validate_json(line) for line in store.get_bytes(key).splitlines()]
 
-    fight = next(c for c in chunks if "three principal ways" in c.body)
-    assert fight.summary == "summary" and fight.keywords == ["k"]
+    # hierarchical (the book's strategy): children are searched, parents carry the metadata
+    child = next(c for c in chunks if c.chunk_level == "child" and "three principal ways" in c.body)
+    parent = next(c for c in chunks if c.chunk_id == child.parent_id)
+    assert parent.chunk_level == "parent" and "three principal ways" in parent.body
+    assert parent.summary == "summary" and parent.keywords == ["k"]
+    assert child.summary == ""
     assert any(c.chunk_type == "figure" for c in chunks)

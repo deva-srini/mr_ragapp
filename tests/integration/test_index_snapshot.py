@@ -79,7 +79,7 @@ def test_run_stops_for_review_with_a_staged_snapshot(settings: Settings) -> None
     store = LocalObjectStore(settings.data_dir / "bucket")
 
     assert run["status"] == "awaiting_review"
-    assert run["index_version"].startswith("sample_pages--section-")
+    assert run["index_version"].startswith("sample_pages--hierarchical-")
     manifest = Manifest.model_validate_json(store.get_bytes(f"indexes/{run['index_version']}.json"))
     assert manifest.chunk_count > 0 and manifest.embed_model == "fake-embed"
     assert store.exists(f"indexes/{run['index_version']}.tar.gz")

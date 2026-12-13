@@ -5,7 +5,7 @@ from pathlib import Path
 
 from core.models import Chunk, CleanDocument, ParsedPage
 from core.storage.object_store import LocalObjectStore
-from ingestion.chunking.section import MAX_TOKENS, estimate_tokens
+from ingestion.chunking.section import MAX_TOKENS, chunk_section, estimate_tokens
 from ingestion.documents import pipeline_for
 from ingestion.enrich import ChunkMetadata, enrich_chunks
 
@@ -28,11 +28,17 @@ def document() -> CleanDocument:
 
 @cache
 def chunks() -> tuple[Chunk, ...]:
-    return tuple(BOOK.chunk(document()))
+    return tuple(
+        chunk_section(
+            document(), indexable_sections=frozenset(BOOK.profile.chunking.indexable_sections)
+        )
+    )
 
 
 def test_chunk_ids_are_stable_and_unique() -> None:
-    again = BOOK.chunk(document())
+    again = chunk_section(
+        document(), indexable_sections=frozenset(BOOK.profile.chunking.indexable_sections)
+    )
 
     assert [c.chunk_id for c in chunks()] == [c.chunk_id for c in again]
     assert len({c.chunk_id for c in chunks()}) == len(chunks())

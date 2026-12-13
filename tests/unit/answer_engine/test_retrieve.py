@@ -1,6 +1,7 @@
 """Retriever (spec §6.4): search every active document index, merge, de-duplicate, rerank once."""
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from answer_engine.retrieve import Retriever
 from core.models import Chunk
@@ -24,12 +25,18 @@ class FakeIndex:
         self.queried_with.append(embedding)
         return self.hits[:k]
 
+    def keyword(self, text: str, k: int) -> list[tuple[Chunk, float]]:
+        return []
+
+    def parents(self, ids: object) -> dict[str, Chunk]:
+        return {}
+
 
 class FakeSource:
-    def __init__(self, *indexes: FakeIndex) -> None:
+    def __init__(self, *indexes: Any) -> None:
         self.indexes = list(indexes)
 
-    def current(self) -> list[FakeIndex]:
+    def current(self) -> list[Any]:
         return self.indexes
 
 
@@ -124,3 +131,76 @@ def test_no_active_index_gives_no_results() -> None:
     retriever = Retriever(FakeSource(), FakeEmbedder(), WordOverlapReranker(), 20, 6)
 
     assert retriever.retrieve("anything") == []
+
+
+# ---- hybrid search and parent swap (spec v2.5) ----
+
+
+def child(chunk_id: str, text: str, parent: str | None) -> Chunk:
+    base = hit(chunk_id, text).chunk
+    return base.model_copy(
+        update={"parent_id": parent, "chunk_level": "child" if parent else "flat"}
+    )
+
+
+@dataclass
+class HybridIndex:
+    doc_id: str
+    index_version: str
+    dense: list[FakeHit]
+    keyword_hits: list[tuple[Chunk, float]]
+    parent_chunks: dict[str, Chunk]
+    embed_model: str = "fake-embed"
+    asked_parents: list[list[str]] = field(default_factory=list)
+
+    def query(self, embedding: list[float], k: int) -> list[FakeHit]:
+        return self.dense[:k]
+
+    def keyword(self, text: str, k: int) -> list[tuple[Chunk, float]]:
+        return self.keyword_hits[:k]
+
+    def parents(self, ids) -> dict[str, Chunk]:
+        self.asked_parents.append(list(ids))
+        return {i: self.parent_chunks[i] for i in ids if i in self.parent_chunks}
+
+
+class KeepOrderReranker:
+    def rerank(self, query: str, documents: list[str], top_n: int) -> list[tuple[int, float]]:
+        return [(i, 1 - i / 100) for i in range(len(documents))][:top_n]
+
+
+def test_weighted_search_brings_in_a_chunk_only_keyword_search_finds() -> None:
+    near = FakeHit(child("c1", "fresh air", None), 0.2)
+    rare_word = child("c2", "a window tent for the sick", None)
+    index = HybridIndex("book", "v1", [near], [(rare_word, 9.0), (near.chunk, 0.0)], {})
+    dense_only = Retriever(FakeSource(index), FakeEmbedder(), KeepOrderReranker(), 20, 8)
+    hybrid = Retriever(
+        FakeSource(index),
+        FakeEmbedder(),
+        KeepOrderReranker(),
+        20,
+        8,
+        search="weighted",
+    )
+
+    assert [r.chunk_id for r in dense_only.retrieve("window tent")] == ["c1"]
+    assert {r.chunk_id for r in hybrid.retrieve("window tent")} == {"c1", "c2"}
+
+
+def test_children_are_replaced_by_their_parents_once_and_in_rank_order() -> None:
+    parent_a = child("A_P", "whole section A", None)
+    parent_b = child("B_P", "whole section B", None)
+    hits = [
+        FakeHit(child("a1", "part 1 of A", "A_P"), 0.1),
+        FakeHit(child("b1", "part 1 of B", "B_P"), 0.2),
+        FakeHit(child("a2", "part 2 of A", "A_P"), 0.3),
+        FakeHit(child("fig", "a figure", None), 0.4),
+    ]
+    index = HybridIndex("book", "v1", hits, [], {"A_P": parent_a, "B_P": parent_b})
+    retriever = Retriever(FakeSource(index), FakeEmbedder(), KeepOrderReranker(), 20, 8)
+
+    results = retriever.retrieve("anything")
+
+    assert [r.chunk_id for r in results] == ["A_P", "B_P", "fig"]
+    assert results[0].matched == ("a1", "a2")
+    assert index.asked_parents == [["A_P", "B_P"]]  # one fetch per index

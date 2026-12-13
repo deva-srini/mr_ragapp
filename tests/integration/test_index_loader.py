@@ -156,3 +156,43 @@ def test_a_staged_version_can_be_opened_for_checking_without_going_live(env) -> 
 
     assert staged.index_version == "book--section-9"
     assert loader.current() == []
+
+
+def test_hierarchical_index_serves_keyword_search_and_parents(env) -> None:
+    store, work, loader = env
+    version = "book--hierarchical-1"
+    parent = chunk(
+        "book", 9, "Windows. A window tent lets a sick person sleep outside."
+    ).model_copy(update={"chunk_id": "p009_s_01_P", "chunk_level": "parent"})
+    children = [
+        chunk("book", i + 1, text).model_copy(
+            update={"chunk_level": "child", "parent_id": parent.chunk_id}
+        )
+        for i, text in enumerate(["Windows.", "A window tent lets a sick person sleep outside."])
+    ]
+    index_dir = work / "chroma" / version
+    create_index(index_dir, "book", children, [[1.0, 0.0, 0.5], [1.0, 1.0, 0.5]], [parent])
+    archive = work / f"{version}.tar.gz"
+    manifest = Manifest(
+        index_version=version,
+        doc_id="book",
+        doc_version="v",
+        strategy="hierarchical",
+        embed_model="fake-embed",
+        chunk_count=2,
+        parent_count=1,
+        chromadb_version=chromadb.__version__,
+        sha256=pack(index_dir, archive),
+        run_id="1",
+        created_at=datetime.now(UTC).isoformat(),
+    )
+    store.put_file(snapshot_key(version), archive)
+    store.put_bytes(manifest_key(version), manifest.model_dump_json().encode())
+    store.put_bytes(active_pointer("book"), manifest.model_dump_json().encode())
+
+    loader.refresh()
+    [index] = loader.current()
+
+    assert index.keyword("window tent", 1)[0][0].chunk_id == children[1].chunk_id
+    assert index.parents([parent.chunk_id])[parent.chunk_id].body == parent.body
+    assert index.chunk(parent.chunk_id) is not None and index.chunk("missing") is None

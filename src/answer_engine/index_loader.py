@@ -7,13 +7,16 @@ A document whose new snapshot fails to load keeps its previous index."""
 
 import logging
 import threading
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from chromadb.api.models.Collection import Collection
 
+from answer_engine.lexical import BM25
 from core.config import Settings
-from core.storage.chroma import Hit, open_collection, query
+from core.models import Chunk
+from core.storage.chroma import Hit, get_chunks, open_collection, open_parents, query
 from core.storage.object_store import ObjectStore, make_object_store
 from core.storage.snapshot import ACTIVE_PREFIX, Manifest, manifest_key, snapshot_key, unpack
 
@@ -22,8 +25,26 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class LoadedIndex:
+    """One document's live index: the searched collection, its BM25 index (built in memory
+    when the index is opened) and, for the hierarchical strategy, the parents collection."""
+
     manifest: Manifest
     collection: Collection
+    parents_collection: Collection | None = None
+    chunks: tuple[Chunk, ...] = ()
+    bm25: BM25 = field(default_factory=lambda: BM25([]))
+
+    @classmethod
+    def open(cls, manifest: Manifest, path: Path) -> "LoadedIndex":
+        collection = open_collection(path, manifest.doc_id)
+        chunks = tuple(get_chunks(collection))
+        return cls(
+            manifest,
+            collection,
+            open_parents(path, manifest.doc_id),
+            chunks,
+            BM25([c.text for c in chunks]),
+        )
 
     @property
     def doc_id(self) -> str:
@@ -39,6 +60,21 @@ class LoadedIndex:
 
     def query(self, embedding: list[float], k: int) -> list[Hit]:
         return query(self.collection, embedding, k)
+
+    def keyword(self, text: str, k: int) -> list[tuple[Chunk, float]]:
+        return [(self.chunks[i], score) for i, score in self.bm25.rank(text)[:k]]
+
+    def parents(self, ids: Sequence[str]) -> dict[str, Chunk]:
+        if self.parents_collection is None or not ids:
+            return {}
+        return {p.chunk_id: p for p in get_chunks(self.parents_collection, ids)}
+
+    def chunk(self, chunk_id: str) -> Chunk | None:
+        """A searched chunk or a parent, by id (for `GET /chunks/{id}`)."""
+        for chunk in self.chunks:
+            if chunk.chunk_id == chunk_id:
+                return chunk
+        return self.parents([chunk_id]).get(chunk_id)
 
 
 @dataclass(frozen=True)
@@ -122,4 +158,4 @@ class IndexLoader:
             self.store.get_file(snapshot_key(manifest.index_version), archive)
             unpack(archive, target, expected_sha256=manifest.sha256)
             archive.unlink()
-        return LoadedIndex(manifest, open_collection(target, manifest.doc_id))
+        return LoadedIndex.open(manifest, target)

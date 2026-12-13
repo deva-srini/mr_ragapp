@@ -1,14 +1,19 @@
-"""Retrieval (spec §6.4): embed each (sub-)query, take the top-k from every active document
-index, merge and de-duplicate, then rerank all candidates once with Cohere and keep the best."""
+"""Retrieval (spec §6.4). Per (sub-)query and live document index: vector search, plus BM25
+keyword search fused with it (`weighted`), keeping the best `top_k` candidates. All candidates
+are reranked once by Cohere; the best `final_k` are kept and, for the hierarchical strategy,
+replaced by their parents (de-duplicated, best first), which are what the model reads."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
-from typing import Protocol
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
 import cohere
 
+from answer_engine.lexical import weighted
 from core.config import Settings
 from core.models import Chunk
+
+Search = Literal["dense", "weighted"]
 
 
 class SearchHit(Protocol):
@@ -27,6 +32,12 @@ class SearchableIndex(Protocol):
     def embed_model(self) -> str: ...
 
     def query(self, embedding: list[float], k: int) -> Sequence[SearchHit]: ...
+
+    def keyword(self, text: str, k: int) -> Sequence[tuple[Chunk, float]]:
+        """BM25 over the searched chunks: (chunk, score), best first."""
+        ...
+
+    def parents(self, ids: Sequence[str]) -> dict[str, Chunk]: ...
 
 
 class IndexSource(Protocol):
@@ -47,10 +58,11 @@ class Reranker(Protocol):
 
 @dataclass(frozen=True)
 class RetrievedChunk:
-    chunk: Chunk
+    chunk: Chunk  # for the hierarchical strategy: the parent sent to the model
     index_version: str
-    distance: float  # best cosine distance over the (sub-)queries
+    distance: float  # best cosine distance over the (sub-)queries (1.0 if found by BM25 only)
     score: float = 0.0  # rerank relevance, 0 to 1
+    matched: tuple[str, ...] = ()  # ids of the searched chunks that led here (children)
 
     @property
     def chunk_id(self) -> str:
@@ -88,6 +100,13 @@ class CohereReranker:
         return [(r.index, r.relevance_score) for r in response.results]
 
 
+@dataclass(frozen=True)
+class _Candidate:
+    chunk: Chunk
+    index: SearchableIndex
+    distance: float
+
+
 class Retriever:
     def __init__(
         self,
@@ -96,45 +115,109 @@ class Retriever:
         reranker: Reranker,
         top_k: int,
         final_k: int,
+        search: Search = "dense",
+        dense_weight: float = 0.7,
+        fusion_depth: int = 100,
     ) -> None:
         self.indexes = indexes
         self.embedder = embedder
         self.reranker = reranker
         self.top_k = top_k
         self.final_k = final_k
+        self.search = search
+        self.dense_weight = dense_weight
+        self.fusion_depth = fusion_depth
 
-    def candidates(self, queries: Sequence[str]) -> list[RetrievedChunk]:
-        """Top-k per query per index, de-duplicated by (doc_id, chunk_id), closest first."""
+    def _candidates(self, queries: Sequence[str]) -> list[_Candidate]:
         # Take the indexes once, so a swap in the middle of a request can't mix versions.
         indexes = [i for i in self.indexes.current() if i.embed_model == self.embedder.model]
-        found: dict[tuple[str, str], RetrievedChunk] = {}
+        found: dict[tuple[str, str], _Candidate] = {}
         for text in queries:
             embedding = self.embedder.embed_query(text)
             for index in indexes:
-                for hit in index.query(embedding, self.top_k):
-                    key = (index.doc_id, hit.chunk.chunk_id)
-                    if key not in found or hit.distance < found[key].distance:
-                        found[key] = RetrievedChunk(hit.chunk, index.index_version, hit.distance)
+                for chunk, distance in self._search(index, text, embedding):
+                    key = (index.doc_id, chunk.chunk_id)
+                    if key not in found or distance < found[key].distance:
+                        found[key] = _Candidate(chunk, index, distance)
         return sorted(found.values(), key=lambda c: c.distance)
 
+    def _search(
+        self, index: SearchableIndex, text: str, embedding: list[float]
+    ) -> list[tuple[Chunk, float]]:
+        if self.search == "dense":
+            return [(h.chunk, h.distance) for h in index.query(embedding, self.top_k)]
+        hits = index.query(embedding, self.fusion_depth)
+        keyword = index.keyword(text, self.fusion_depth)
+        chunks = {h.chunk.chunk_id: h.chunk for h in hits} | {c.chunk_id: c for c, _ in keyword}
+        distance = {h.chunk.chunk_id: h.distance for h in hits}
+        order = weighted(
+            {h.chunk.chunk_id: 1 - h.distance for h in hits},
+            {c.chunk_id: score for c, score in keyword},
+            self.dense_weight,
+        )
+        return [(chunks[i], distance.get(i, 1.0)) for i in order[: self.top_k]]
+
     def retrieve(self, query: str, extra_queries: Sequence[str] = ()) -> list[RetrievedChunk]:
-        """The `final_k` best chunks for `query`; `extra_queries` (sub-queries, rewrites) widen
-        the candidate pool, and everything is reranked against `query`."""
-        pool = self.candidates([query, *extra_queries])
+        """The best chunks for `query` (parents, for the hierarchical strategy). `extra_queries`
+        (sub-queries, rewrites) widen the candidate pool; everything is reranked against
+        `query`."""
+        pool = self._candidates([query, *extra_queries])
         if not pool:
             return []
         ranked = self.reranker.rerank(query, [c.chunk.text for c in pool], top_n=self.final_k)
-        return [replace(pool[i], score=score) for i, score in ranked[: self.final_k]]
+        best = [(pool[i], score) for i, score in ranked[: self.final_k]]
+        parents = _parents(best)
+        results: dict[tuple[str, str], RetrievedChunk] = {}
+        for candidate, score in best:
+            key_id = candidate.chunk.parent_id or candidate.chunk.chunk_id
+            shown = parents.get((candidate.index.index_version, key_id), candidate.chunk)
+            key = (candidate.index.doc_id, shown.chunk_id)
+            if key in results:  # a sibling already brought this parent in at a higher rank
+                earlier = results[key]
+                results[key] = RetrievedChunk(
+                    earlier.chunk,
+                    earlier.index_version,
+                    min(earlier.distance, candidate.distance),
+                    earlier.score,
+                    (*earlier.matched, candidate.chunk.chunk_id),
+                )
+                continue
+            results[key] = RetrievedChunk(
+                shown,
+                candidate.index.index_version,
+                candidate.distance,
+                score,
+                (candidate.chunk.chunk_id,),
+            )
+        return list(results.values())
+
+
+def _parents(best: Sequence[tuple[_Candidate, float]]) -> dict[tuple[str, str], Chunk]:
+    """Fetch each index's parents once."""
+    wanted: dict[str, tuple[SearchableIndex, list[str]]] = {}
+    for candidate, _ in best:
+        if candidate.chunk.parent_id:
+            index = candidate.index
+            wanted.setdefault(index.index_version, (index, []))[1].append(candidate.chunk.parent_id)
+    return {
+        (version, parent_id): parent
+        for version, (index, ids) in wanted.items()
+        for parent_id, parent in index.parents(list(dict.fromkeys(ids))).items()
+    }
 
 
 def retriever_from_settings(settings: Settings, indexes: IndexSource) -> Retriever:
     client = cohere.ClientV2(
         api_key=settings.cohere_api_key.get_secret_value() if settings.cohere_api_key else None
     )
+    r = settings.retrieval
     return Retriever(
         indexes,
         CohereQueryEmbedder(settings.models.embed, client),
         CohereReranker(settings.models.rerank, client),
-        top_k=settings.retrieval.top_k,
-        final_k=settings.retrieval.final_k,
+        top_k=r.top_k,
+        final_k=r.final_k,
+        search=r.search,
+        dense_weight=r.dense_weight,
+        fusion_depth=r.fusion_depth,
     )

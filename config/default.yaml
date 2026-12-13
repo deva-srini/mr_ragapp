@@ -17,7 +17,12 @@ models:
   embed: embed-v4.0
   rerank: rerank-v3.5
 
+# Chosen in experiment E2 (docs/experiments/README.md): hierarchical chunks (document profile)
+# + hybrid search, 0.7 vector / 0.3 BM25, 20 candidates reranked, best 8 children -> parents.
 retrieval:
+  search: weighted
+  dense_weight: 0.7
+  fusion_depth: 100
   top_k: 20
   final_k: 8  # 6 left AQ3 evidence on p. 54 at rank 8 (T10)
 

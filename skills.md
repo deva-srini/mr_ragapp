@@ -565,3 +565,27 @@ corrected by hand.
 - **Validation:** 210 unit tests pass. Live `ragapp ask --acceptance`: AQ1–AQ3 answered, every
   quote verified; 9.4, 9.8 and 12.0 s, above the ≤ 6 s p50 target for Checkpoint C.
 - **Corrections / decisions:** latency is the open problem for T13/Checkpoint C.
+
+### 32. Hierarchical chunks + hybrid search live; streaming decided — 2026-12-13
+
+- **Goal:** put E2's best configuration into production; plan answer streaming; keep every
+  experiment traceable for the report.
+- **Tools / models:** Claude Code (Opus 5.5); Cohere; Sonnet (parent metadata).
+- **Key prompts:** "go with answer streaming. Select hybrid search which gave best accuracy";
+  "explain me how hierarchical chunk works with example"; "go with hierarchical chunks with
+  hybrid search. keep track of all this, I need to state all these as experiments while writing
+  the report later".
+- **AI output:** spec v2.5 (D-23 author override of the E2 tie rule, D-24 streaming moved from
+  V2, SSE event contract); `docs/experiments/README.md` experiment log (S1, C1–C7, E2, planned);
+  profile `chunking.strategy: hierarchical`; parents in a `<doc_id>__parents` collection with
+  placeholder vectors; Sonnet metadata for parents only; `RetrievalSettings` search/weight/depth;
+  `Retriever` weighted fusion of vector + BM25 per index, one rerank, children → parents;
+  `LoadedIndex` builds BM25 at load and serves parents and chunk lookups.
+- **Validation:** 212 unit + 24 integration tests pass. Re-ingest `20261213131746-6eadad`
+  (vectors all from cache; 56 new Sonnet calls for parent metadata). Parity check of the
+  production path on the staged index: quote recall@8 0.955, 4,316 tokens — identical to E2's
+  leader; retrieval p50 0.74 s.
+- **Corrections / decisions:** Claude asked which "best accuracy" configuration was meant
+  (hierarchical + hybrid vs hybrid on current chunks) and explained hierarchical chunking with
+  the pure-air chapter as an example; the author chose hierarchical + hybrid. The memory note
+  "log every experiment in docs/experiments/README.md" was saved for future sessions.

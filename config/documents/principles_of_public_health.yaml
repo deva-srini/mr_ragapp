@@ -53,6 +53,9 @@ figures:
   mention: '(?i)\bFig(?:ure)?s?\.?\s+(\d+)(?:\s*(?:and|,)\s*(\d+))?'
 
 chunking:
-  strategy: section
+  # hierarchical + hybrid search won experiment E2 (author decision, spec v2.5, D-23)
+  strategy: hierarchical
+  child_tokens: 150
+  parent_tokens: 1500
   max_tokens: 512
   indexable_sections: [introduction, chapter, appendix]

@@ -34,7 +34,12 @@ class ModelSettings(BaseModel):
 
 
 class RetrievalSettings(BaseModel):
-    top_k: int = 20
+    """Spec §6.4; values chosen in experiment E2 (docs/experiments/)."""
+
+    search: Literal["dense", "weighted"] = "weighted"  # vector only, or vector + BM25
+    dense_weight: float = 0.7  # weighted: share of the vector score
+    fusion_depth: int = 100  # each list is normalised over its own top N
+    top_k: int = 20  # candidates sent to the reranker
     final_k: int = 8
 
 

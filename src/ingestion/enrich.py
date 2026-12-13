@@ -33,8 +33,8 @@ def enrich_chunks(
     unchanged chunk is never sent again (re-runs, incremental updates)."""
 
     def one(chunk: Chunk) -> Chunk:
-        if chunk.chunk_type != "text":
-            return chunk
+        if chunk.chunk_type != "text" or chunk.chunk_level == "child":
+            return chunk  # children are never shown; their parents carry the metadata
         digest = hashlib.sha256(f"{prompt_version}\n{model}\n{chunk.text}".encode()).hexdigest()
         cache_key = f"cache/chunk_metadata/{digest[:32]}.json"
         if store.exists(cache_key):

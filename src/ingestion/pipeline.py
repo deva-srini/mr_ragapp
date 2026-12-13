@@ -28,6 +28,7 @@ from core.storage.snapshot import (
 )
 from core.storage.sqlite import connect
 from ingestion.chunking.section import chunk_section
+from ingestion.chunking.strategies import chunk_hierarchical
 from ingestion.embed import CohereEmbedder, DocumentEmbedder, embed_chunks
 from ingestion.enrich import ChunkEnricher, enrich_chunks
 from ingestion.figures import (
@@ -148,8 +149,15 @@ class IngestionPipeline:
         return collect_figures(document, self.profile.figures)
 
     def chunk(self, document: CleanDocument) -> list[Chunk]:
+        """Searched chunks first, then (for `hierarchical`) the parents they point to."""
         rules = self.profile.chunking
-        return chunk_section(document, rules.max_tokens, frozenset(rules.indexable_sections))
+        indexable = frozenset(rules.indexable_sections)
+        if rules.strategy == "hierarchical":
+            children, parents = chunk_hierarchical(
+                document, indexable, rules.child_tokens, rules.parent_tokens
+            )
+            return children + parents
+        return chunk_section(document, rules.max_tokens, indexable)
 
     # ---- the run ----
 
@@ -249,20 +257,25 @@ class IngestionPipeline:
                     model=settings.models.metadata,
                 )
 
+            searched = [c for c in chunks if c.chunk_level != "parent"]
+            parents = [c for c in chunks if c.chunk_level == "parent"]
             with metrics.timer("embed"):
-                embeddings = embed_chunks(chunks, store, services.embedder)
+                embeddings = embed_chunks(searched, store, services.embedder)
             metrics.record("embeddings", len(embeddings), stage="embed")
+            metrics.record("parents", len(parents), stage="chunk")
 
             with metrics.timer("index"):
                 index_version = index_version_for(doc_id, strategy, run_id)
                 chunks = [c.model_copy(update={"index_version": index_version}) for c in chunks]
+                searched = [c for c in chunks if c.chunk_level != "parent"]
+                parents = [c for c in chunks if c.chunk_level == "parent"]
                 store.put_bytes(
                     f"{prefix}/chunks/{strategy}.jsonl",
                     "\n".join(c.model_dump_json() for c in chunks).encode(),
                 )
                 index_dir = settings.data_dir / "chroma" / index_version
                 shutil.rmtree(index_dir, ignore_errors=True)
-                create_index(index_dir, doc_id, chunks, embeddings)
+                create_index(index_dir, doc_id, searched, embeddings, parents)
                 archive = settings.data_dir / "snapshots" / f"{index_version}.tar.gz"
                 manifest = Manifest(
                     index_version=index_version,
@@ -270,7 +283,8 @@ class IngestionPipeline:
                     doc_version=doc_version,
                     strategy=strategy,
                     embed_model=services.embedder.model,
-                    chunk_count=len(chunks),
+                    chunk_count=len(searched),
+                    parent_count=len(parents),
                     chromadb_version=chromadb.__version__,
                     sha256=pack(index_dir, archive),
                     run_id=run_id,

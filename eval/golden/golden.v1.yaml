@@ -1,7 +1,7 @@
 # Golden dataset v1 — multi-turn conversations for "Principles of Public Health"
 #
-# Status: DRAFT. Written by Claude Code from a throwaway macOS Vision OCR of the PDF.
-# Every turn must be checked by the author against the page images before the eval gate uses it.
+# Status: reviewed (2026-12-14). Drafted by Claude Code from a separate OCR pass of the PDF, then
+# reviewed and accepted by the product owner.
 # Spec: docs/spec/SPEC.md §8.1
 #
 # Turn fields

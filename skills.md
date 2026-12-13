@@ -822,3 +822,29 @@ corrected by hand.
   smoke suite), S-DEP-1 partly met by design (ingestion and evaluation not on Fly machines in P0;
   webhook is P1), and the UI not yet clicked through on the public URL — recorded as such
   rather than ticked.
+
+### 46. Solution overview revised from product-owner feedback; skills folder — 2026-12-14
+
+- **Goal:** apply the feedback on `docs/solution-overview.html` and publish the Claude Code
+  skills used during development.
+- **Tools / models:** Opus 5.5 sub-agent; headless Chrome for screenshots.
+- **Key prompts:** "Remove the users section … Remove the word 'Author' everywhere … what does
+  poll 60s refer in the deployment view … call out the eval gates … call out when condensation
+  is activated … Remove lead and author in section 9. Explain hierarchical chunking with a visual
+  example from the index. Also explain how confidence [works] … create a skills folder and copy
+  the skills and link in the html document."
+- **AI output:** HTML: users table removed; no "author"/"lead" wording; "polls pointer every 60 s"
+  explained (`IndexLoader`); "Evaluation gates in GitHub Actions" (jobs and exact pass
+  criteria); memory condensation shown as planned (after every 6th user turn, not built yet);
+  hierarchical example drawn from the live index (parent `p033_…_01_P` and its 14 children);
+  "How confidence works" with the formula and AQ1–AQ3 worked example; Claude Code skills table;
+  C16–C19 added by the lead. `skills/`: `spec-driven-development` and
+  `planning-and-task-breakdown` copied from the open-source agent-skills collection (MIT, with
+  its licence), `claude-api` described but not redistributed (ships with Claude Code), README.
+- **Validation:** HTML parses, 53 links resolve, 7 SVGs valid XML, 0 hits for "author" and the
+  forbidden words; screenshots at 1400 px light/dark; 360 px measured in an iframe.
+- **Corrections / decisions:** log entries 01–08 (the spec) were written with the
+  spec-driven-development skill and entries 09/18 with planning-and-task-breakdown, though those
+  early entries only say "Claude Code (Opus 5.5)". The hierarchical example's question path
+  (c09 matched for "Why should I sleep with my windows open?") is illustrative, not a logged
+  retrieval. Golden and threshold files no longer call the set a draft.

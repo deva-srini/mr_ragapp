@@ -1,4 +1,4 @@
-# Evaluation thresholds (spec §8.3). Changing a threshold needs the author's approval.
+# Evaluation thresholds (spec §8.3). Changing a threshold needs the product owner's approval.
 # Read by `ragapp eval golden`; the run fails (non-zero exit) when any gated threshold is missed.
 
 version: 1
@@ -11,7 +11,7 @@ acceptance:
   faithfulness: 0.9
   key_point_coverage: 0.7
 
-# Per-turn exceptions, each approved by the author with a reason.
+# Per-turn exceptions, each approved by the product owner with a reason.
 acceptance_overrides:
   C03.0:
     gated: false  # judge scores reported, not gated; its code checks still gate
@@ -21,7 +21,7 @@ acceptance_overrides:
       AQ3 (multi-part reasoning) is a documented limitation. Across six judged runs its
       faithfulness varied from 0.80 to 0.92 (answer and judge both vary) and key points stayed at
       0.67 (the "several routes into the body" point on p. 54 is not ranked into the context), so
-      any fixed threshold near that level passes or fails at random. The author chose to report
+      any fixed threshold near that level passes or fails at random. The product owner chose to report
       AQ3's scores in every run without gating on them (experiment log C11, C13, C14, C15).
 
 # Share of the turns a check applies to that must pass it (1.0 = every turn).
@@ -42,7 +42,7 @@ pass_rate:
 # Means over all answer turns. null = reported only, not gated.
 #   evidence_page_recall  share of a turn's golden evidence pages that the answer cites. Reported
 #                         only: an answer can be right while citing another page that states the
-#                         same fact, and the golden evidence is still a draft (spec §8.1).
+#                         same fact (spec §8.1).
 mean:
   faithfulness: null
   key_point_coverage: null

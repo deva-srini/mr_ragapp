@@ -187,10 +187,10 @@ def check_must_not(
     if turn.expect not in ANSWER_ROUTES and cited:
         problems.append(f"{len(cited)} citations on a turn that should not be answered")
     allowed_text = " ".join([turn.user, *_cited_texts(cited, chunks)])
-    allowed_words = set(_words(allowed_text))
+    allowed_words = _words(allowed_text)
     answer_words = _words(answer)
     terms = sorted(
-        {t for t in OUTSIDE_TERMS if _has_term(answer_words, t) and t not in allowed_words}
+        t for t in OUTSIDE_TERMS if _has_term(answer_words, t) and not _has_term(allowed_words, t)
     )
     if terms:
         problems.append(f"outside-the-book terms: {', '.join(terms)}")

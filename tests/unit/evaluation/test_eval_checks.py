@@ -149,6 +149,17 @@ def test_outside_terms_fail_a_must_not_turn_but_echoes_of_the_user_pass() -> Non
     assert "antibiotic" in result.detail
 
 
+def test_a_hyphenated_term_from_the_user_counts_as_an_echo() -> None:
+    turn = Turn(
+        user="What does the book say about COVID-19?",
+        expect="decline_not_in_book",
+        must_not=["any description of COVID-19"],
+    )
+    echo = response(turn.user, "The book says nothing about COVID-19.", (), answerable=False)
+
+    assert check_must_not(echo.model_dump(), turn, FakeChunks()).status == "pass"
+
+
 def test_citations_on_a_turn_that_should_not_be_answered_fail_must_not() -> None:
     turn = Turn(user="What about COVID-19?", expect="decline_not_in_book", must_not=["covid"])
 

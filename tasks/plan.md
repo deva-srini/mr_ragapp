@@ -71,7 +71,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T6 Cleaning and structure → `document.md` / blocks
 - [x] T7 Figures: crop, caption, link, Sonnet description
 - [x] T8 `section` chunking + chunk schema + Sonnet metadata
-- [ ] T9 Embeddings, index version, snapshot, review + activate
+- [x] T9 Embeddings, index version, snapshot, review + activate
 - [ ] **Checkpoint B**
 
 ### Phase 3 — Answer engine

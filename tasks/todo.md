@@ -154,9 +154,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Pack the snapshot as `indexes/<v>.tar.zst` + sha256 + `chromadb` version, then upload it.
 - The run ends `awaiting_review` with the rich summary. `ragapp ingest approve <run_id>` writes `state/active_index.json`; `reject` deletes the snapshot.
 **Acceptance criteria:**
-- [ ] A full run on the PDF stops at `awaiting_review`. `approve` sets the active pointer.
-- [ ] The snapshot round-trips: unpacking it into a fresh folder and querying returns the same top-5 ids as the original.
-- [ ] `--no-review` is refused when `ENV=prod`.
+- [x] A full run on the PDF stops at `awaiting_review`. `approve` sets the active pointer.
+- [x] The snapshot round-trips: unpacking it into a fresh folder and querying returns the same top-5 ids as the original.
+- [x] `--no-review` is refused when `ENV=prod`.
 **Verification:** `uv run pytest -q tests/integration/test_index_snapshot.py` (fake embedder, real local Chroma in a tmp dir)
 **Dependencies:** T8
 **Files:** `src/ingestion/{embed.py,index.py,review.py}`, `src/core/storage/chroma.py`, `tests/integration/test_index_snapshot.py`

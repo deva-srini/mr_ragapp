@@ -26,6 +26,13 @@ class FakeDescriber:
         return FigureDescription(description=f"Figure: {caption}", visible_elements=[])
 
 
+class FakeEmbedder:
+    model = "fake-embed"
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [[float(len(t) % 7), 1.0, 0.5] for t in texts]
+
+
 class FakeEnricher:
     def enrich(self, chunk: object) -> ChunkMetadata:
         return ChunkMetadata(summary="summary", keywords=["k"], questions=["q?"])
@@ -35,7 +42,9 @@ class FakeEnricher:
 def ingested(tmp_path_factory: pytest.TempPathFactory) -> tuple[Settings, str]:
     data_dir = tmp_path_factory.mktemp("data")
     settings = Settings(data_dir=data_dir)
-    services = IngestionServices(describer=FakeDescriber(), enricher=FakeEnricher())
+    services = IngestionServices(
+        describer=FakeDescriber(), enricher=FakeEnricher(), embedder=FakeEmbedder()
+    )
     run_id = run_ingestion(FIXTURE, settings, services)
     return settings, run_id
 
@@ -86,7 +95,7 @@ def test_run_and_metrics_are_recorded(ingested: tuple[Settings, str]) -> None:
             )
         }
 
-    assert run["status"] == "succeeded"
+    assert run["status"] == "awaiting_review"
     assert run["doc_version"]
     assert {"source", "pages", "ocr"} <= stages
     assert json.loads(run["summary"])["pages_total"] == 5

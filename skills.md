@@ -338,3 +338,24 @@ corrected by hand.
   `section` implemented over cleaned blocks instead of Docling's HybridChunker → spec v1.2.
   Known limit: a missed `[3]` marker gives the AQ1 chunk printed page 2 instead of 3
   (citations use PDF pages, so only the secondary label is affected).
+
+### 20. T9 — embeddings, local Chroma index, snapshot, review — 2026-12-13
+
+- **Goal:** finish the ingestion pipeline: embed chunks, build a versioned local index, ship it
+  as a snapshot, and make every knowledge update wait for human approval.
+- **Tools / models:** Claude Code (Opus 5.5); Cohere `embed-v4.0` (search_document); Chroma
+  1.5.9 embedded (`PersistentClient`, cosine).
+- **Key prompts:** "go ahead with t19 and phase 2"; earlier decisions "chroma in local, dont use
+  cloud" and "keep review yes for any knowledge update".
+- **AI output:** `core/storage/chroma.py` (create/open/query), `core/storage/snapshot.py`
+  (pack/verify/unpack, manifest, active pointer), `ingestion/embed.py` (Cohere, batched, cached by
+  text), `ingestion/review.py` (approve/reject), `ingestion/runs.py`; flow stages `embed` and
+  `index` ending in `awaiting_review`; CLI `ingest run --no-review`, `runs`, `approve`, `reject`.
+- **Validation:** integration tests first (real local Chroma, fake embedder): staged snapshot +
+  manifest, round trip gives identical top-5, approve/reject/state rules, no-review refused in
+  prod; 110 tests pass. Real run: 222 chunks embedded in 4 s, 2.8 MB snapshot, run left in
+  `awaiting_review` for the author. Spot retrieval with real embeddings: AQ1 → p. 8 chunk first,
+  AQ2 → chapter 11 (pp. 33–36), AQ3 → p. 8 chunk in the top 3.
+- **Corrections / decisions:** snapshot format `.tar.gz` (no zstd in Python 3.12's tarfile) →
+  spec v1.3. Run-table schema moved to `ingestion/runs.py` to avoid a flow ↔ review import
+  cycle. The AI did not approve the index itself: approval is the author's call (Checkpoint B).

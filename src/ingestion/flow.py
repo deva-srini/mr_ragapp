@@ -2,21 +2,26 @@
 pipeline as a Prefect flow, which adds run history and the local Prefect UI."""
 
 import json
+import shutil
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import chromadb
 from prefect import flow
 
 from core.config import Settings, load_settings
-from core.metrics import METRICS_DDL, MetricsCollector
+from core.metrics import MetricsCollector
 from core.models import ParsedPage
 from core.prompts import load_prompt
+from core.storage.chroma import create_index
 from core.storage.object_store import ObjectStore, make_object_store
+from core.storage.snapshot import Manifest, manifest_key, pack, snapshot_key
 from core.storage.sqlite import connect
 from ingestion import ocr
 from ingestion.chunking.section import STRATEGY, chunk_section
+from ingestion.embed import CohereEmbedder, DocumentEmbedder, embed_chunks
 from ingestion.enrich import ChunkEnricher, enrich_chunks
 from ingestion.figures import (
     FigureDescriber,
@@ -25,24 +30,9 @@ from ingestion.figures import (
     document_context,
 )
 from ingestion.pages import doc_id_from_path, doc_version_of, extract_page_images
+from ingestion.review import approve
+from ingestion.runs import INGESTION_DDL, ReviewError
 from ingestion.structure import build_document, to_markdown
-
-INGESTION_DDL = (
-    """
-CREATE TABLE IF NOT EXISTS runs (
-    run_id TEXT PRIMARY KEY,
-    doc_id TEXT NOT NULL,
-    doc_version TEXT NOT NULL,
-    source TEXT NOT NULL,
-    status TEXT NOT NULL,
-    started_at TEXT NOT NULL,
-    finished_at TEXT,
-    summary TEXT
-);
-"""
-    + METRICS_DDL
-)
-
 
 FIGURE_PROMPT = "figure_description.v1"
 METADATA_PROMPT = "chunk_metadata.v1"
@@ -54,9 +44,12 @@ class IngestionServices:
 
     describer: FigureDescriber
     enricher: ChunkEnricher
+    embedder: DocumentEmbedder
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "IngestionServices":
+        import cohere
+
         from ingestion.claude import (
             ClaudeChunkEnricher,
             ClaudeFigureDescriber,
@@ -71,6 +64,14 @@ class IngestionServices:
             enricher=ClaudeChunkEnricher(
                 settings.models.metadata, load_prompt(METADATA_PROMPT), client
             ),
+            embedder=CohereEmbedder(
+                settings.models.embed,
+                cohere.ClientV2(
+                    api_key=settings.cohere_api_key.get_secret_value()
+                    if settings.cohere_api_key
+                    else None
+                ),
+            ),
         )
 
 
@@ -83,10 +84,15 @@ def run_ingestion(
     settings: Settings | None = None,
     services: IngestionServices | None = None,
     force_ocr: bool = False,
+    review: bool = True,
 ) -> str:
-    """Ingest `source`. OCR output depends only on the PDF bytes, so pages already OCR'd for the
-    same doc_version are reused unless `force_ocr` is set."""
+    """Ingest `source` into a new, staged index version that waits for human review (spec §5.9).
+    OCR output depends only on the PDF bytes, so pages already OCR'd for the same doc_version
+    are reused unless `force_ocr` is set. `review=False` (local development only) approves the
+    new index straight away."""
     settings = settings or load_settings()
+    if not review and settings.env == "prod":
+        raise ReviewError("every knowledge update needs review in prod (spec §5.9)")
     services = services or IngestionServices.from_settings(settings)
     store = make_object_store(settings)
     doc_id, doc_version = doc_id_from_path(source), doc_version_of(source)
@@ -103,6 +109,7 @@ def run_ingestion(
         )
 
     status = "failed"
+    index_version = ""
     try:
         with metrics.timer("source"):
             store.put_file(f"raw/{doc_id}/{doc_version}.pdf", source)
@@ -166,11 +173,38 @@ def run_ingestion(
                 prompt_version=METADATA_PROMPT,
                 model=settings.models.metadata,
             )
+
+        with metrics.timer("embed"):
+            embeddings = embed_chunks(chunks, store, services.embedder)
+        metrics.record("embeddings", len(embeddings), stage="embed")
+
+        with metrics.timer("index"):
+            index_version = f"{STRATEGY}-{run_id}"
+            chunks = [c.model_copy(update={"index_version": index_version}) for c in chunks]
             store.put_bytes(
                 f"{prefix}/chunks/{STRATEGY}.jsonl",
                 "\n".join(c.model_dump_json() for c in chunks).encode(),
             )
-        status = "succeeded"
+            index_dir = settings.data_dir / "chroma" / index_version
+            shutil.rmtree(index_dir, ignore_errors=True)
+            create_index(index_dir, chunks, embeddings)
+            archive = settings.data_dir / "snapshots" / f"{index_version}.tar.gz"
+            manifest = Manifest(
+                index_version=index_version,
+                doc_id=doc_id,
+                doc_version=doc_version,
+                strategy=STRATEGY,
+                embed_model=services.embedder.model,
+                chunk_count=len(chunks),
+                chromadb_version=chromadb.__version__,
+                sha256=pack(index_dir, archive),
+                run_id=run_id,
+                created_at=datetime.now(UTC).isoformat(),
+            )
+            store.put_file(snapshot_key(index_version), archive)
+            store.put_bytes(manifest_key(index_version), manifest.model_dump_json().encode())
+        metrics.record("snapshot_bytes", archive.stat().st_size, stage="index", unit="bytes")
+        status = "awaiting_review"
     finally:
         summary = {
             "pages_total": metrics.total("pages_total", "pages"),
@@ -180,6 +214,7 @@ def run_ingestion(
             "blocks": metrics.total("blocks", "structure"),
             "figures": metrics.total("figures", "figures"),
             "chunks": metrics.total("chunks", "chunk"),
+            "index_version": index_version,
         }
         with connect(db_path, INGESTION_DDL) as conn:
             conn.execute(
@@ -188,6 +223,8 @@ def run_ingestion(
             )
             metrics.persist(conn)
         metrics.print_summary()
+    if not review:
+        approve(run_id, settings)
     return run_id
 
 
@@ -228,5 +265,5 @@ def _ocr_pages(
 
 
 @flow(name="ingest")
-def ingest_flow(source: Path, force_ocr: bool = False) -> str:
-    return run_ingestion(source, force_ocr=force_ocr)
+def ingest_flow(source: Path, force_ocr: bool = False, review: bool = True) -> str:
+    return run_ingestion(source, force_ocr=force_ocr, review=review)

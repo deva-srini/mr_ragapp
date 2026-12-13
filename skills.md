@@ -900,3 +900,21 @@ corrected by hand.
 - **Corrections / decisions:** earlier `skills.md` entries still mention `tasks/plan.md` and
   `tasks/todo.md` as they were at the time; those files stay local. The untracked files remain
   in earlier commits unless the history is rewritten.
+
+### 50. Human–AI collaboration summary in the solution overview — 2026-12-14
+
+- **Goal:** summarise how the product owner and AI worked together, at the start of the
+  AI-assisted development section.
+- **Tools / models:** Claude Code (Opus 5.5); Claude in Chrome for a visual check.
+- **Key prompts:** "first author wrote a raw spec, which was then polished and refined leveraging
+  AI. then it was converted to tasks and todos. Then tasks … were completed in parallel, give
+  some examples. How the solution has checkpoints at necessary place for human review."
+- **AI output:** new subsection "How the product owner and AI worked together": a five-stage
+  diagram (raw spec → refined spec → plan and tasks → parallel build → release, each over its
+  human checkpoint), the five steps with examples (14 owner comments, v1.0 lock, ~20 tasks in 4
+  phases, four rounds of parallel work, contracts-first), and a table of the human review
+  checkpoints (spec lock, plan approval, A–D) plus the standing rules (index approval,
+  outward-facing actions confirmed, data-driven choices decided by the product owner). Entry count
+  updated to 51.
+- **Validation:** HTML parses, ids unique, all markers and anchors resolve, 8 SVGs valid XML;
+  diagram checked in Chrome at desktop width; 0 hits for "author".

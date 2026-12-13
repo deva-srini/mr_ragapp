@@ -914,8 +914,68 @@ the Langfuse step.</p>
 <!-- ============================================================== 14 -->
 <section id="ai-dev">
 <h2>14 · How AI-assisted development was used</h2>
-<p>The whole project was built with AI assistance and logged as it happened in <a href="../skills.md"><code>skills.md</code></a>: 41 numbered entries,
+<p>The whole project was built with AI assistance and logged as it happened in <a href="../skills.md"><code>skills.md</code></a>: 51 numbered entries,
 each recording the goal, the tools, the key prompts, what was generated, how it was validated, and what was corrected or decided.</p>
+
+<h3 id="collaboration">How the product owner and AI worked together</h3>
+<figure><div class="svg-wrap"><svg viewBox="0 0 1000 300" role="img" aria-label="How the product owner and AI worked together" xmlns="http://www.w3.org/2000/svg"><defs><marker id="collab-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="collab-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="l" x="14" y="22" style="text-anchor:start">AI-assisted work (Claude Code)</text><text class="l" x="14" y="196" style="text-anchor:start">Human review checkpoints (product owner)</text><rect class="box accent" x="14" y="36" width="176" height="92" rx="2"/><text class="t accent" x="102.0" y="68">1 · Raw spec</text><text class="s" x="102.0" y="90">product owner's</text><text class="s" x="102.0" y="108">design notes</text><polyline class="ln" points="190,82 210,82" marker-end="url(#collab-a)"/><rect class="box accent" x="14" y="206" width="176" height="70" rx="2"/><text class="t accent" x="102.0" y="236">Spec lock</text><text class="s" x="102.0" y="256">14 comments, decisions</text><polyline class="ln dash" points="102.0,206 102.0,130" marker-end="url(#collab-d)"/><rect class="box" x="210" y="36" width="176" height="92" rx="2"/><text class="t" x="298.0" y="68">2 · Refined spec</text><text class="s" x="298.0" y="90">AI drafts, owner</text><text class="s" x="298.0" y="108">reviews; v1.0 locked</text><polyline class="ln" points="386,82 406,82" marker-end="url(#collab-a)"/><rect class="box accent" x="210" y="206" width="176" height="70" rx="2"/><text class="t accent" x="298.0" y="236">Plan approval</text><text class="s" x="298.0" y="256">3 open decisions</text><polyline class="ln dash" points="298.0,206 298.0,130" marker-end="url(#collab-d)"/><rect class="box" x="406" y="36" width="176" height="92" rx="2"/><text class="t" x="494.0" y="68">3 · Plan + tasks</text><text class="s" x="494.0" y="90">~20 tasks, 4 phases,</text><text class="s" x="494.0" y="108">acceptance criteria</text><polyline class="ln" points="582,82 602,82" marker-end="url(#collab-a)"/><rect class="box accent" x="406" y="206" width="176" height="70" rx="2"/><text class="t accent" x="494.0" y="236">Checkpoints A–C</text><text class="s" x="494.0" y="256">spike, index, answers</text><polyline class="ln dash" points="494.0,206 494.0,130" marker-end="url(#collab-d)"/><rect class="box" x="602" y="36" width="176" height="92" rx="2"/><text class="t" x="690.0" y="68">4 · Build</text><text class="s" x="690.0" y="90">parallel sub-agents</text><text class="s" x="690.0" y="108">in git worktrees</text><polyline class="ln" points="778,82 798,82" marker-end="url(#collab-a)"/><rect class="box accent" x="602" y="206" width="176" height="70" rx="2"/><text class="t accent" x="690.0" y="236">Checkpoint D</text><text class="s" x="690.0" y="256">success criteria</text><polyline class="ln dash" points="690.0,206 690.0,130" marker-end="url(#collab-d)"/><rect class="box" x="798" y="36" width="176" height="92" rx="2"/><text class="t" x="886.0" y="68">5 · Release</text><text class="s" x="886.0" y="90">CI gates, deploy</text><text class="s" x="886.0" y="108">started by a person</text><rect class="box accent" x="798" y="206" width="176" height="70" rx="2"/><text class="t accent" x="886.0" y="236">Every release</text><text class="s" x="886.0" y="256">index approve, deploy</text><polyline class="ln dash" points="886.0,206 886.0,130" marker-end="url(#collab-d)"/></svg></div><figcaption>The product owner wrote the first notes and approved every gate; Claude Code drafted, planned, built and checked in between. Dashed arrows: a stage continues only after the review below it.</figcaption></figure>
+<ol>
+  <li><strong>A raw spec, written by the product owner.</strong> The work started from the product owner's own design notes,
+    <a href="spec/rawspec.md"><code>docs/spec/rawspec.md</code></a>: the problem, the intended stack, and first ideas on OCR, chunking,
+    guardrails, evaluation and deployment.</li>
+  <li><strong>Polished and refined with AI.</strong> Claude Code, using the <code>spec-driven-development</code> skill, turned the notes into a
+    full spec and surfaced the assumptions and open questions. Five review rounds followed:
+    <ul>
+      <li>The product owner answered with 14 numbered comments, for example: the PDF is not text-free everywhere; is there a lighter OCR than
+        EasyOCR; challenge whether Tigris is the easy option; use Prefect; keep Chroma local; move the semantic cache to V2; require review for
+        every knowledge update.</li>
+      <li>Each answer became a recorded decision, and the golden dataset was detailed (20 conversations, 70 turns).</li>
+      <li>The spec was then locked at v1.0. Every later change got its own version and change-history row, up to v2.9 today.</li>
+    </ul></li>
+  <li><strong>Converted into a plan and tasks.</strong> With the <code>planning-and-task-breakdown</code> skill, the locked P0 scope became
+    an implementation plan and a task list: about 20 small tasks in 4 phases, each with acceptance criteria and a verification step, and
+    4 checkpoints where work stopped for review. Three open decisions in the plan (own Opus judge, ingestion run locally, figure descriptions
+    in P0) were settled by the product owner before any code was written.</li>
+  <li><strong>Built in parallel where the work allowed it.</strong> Independent tasks ran at the same time as separate Claude Code sessions
+    (sub-agents), each in its own git worktree, while a coordinating session briefed them, merged their branches and re-ran every test:
+    <ul>
+      <li>the OCR spike on the hardest pages ∥ the first walking-skeleton deploy to Fly.io;</li>
+      <li>grounded generation (T11) ∥ guardrails and query rewrite (T12) ∥ the chat UI against a mock API (T14), while the 72-configuration
+        chunking × search experiment (E2) ran in the coordinating session;</li>
+      <li>the smoke evaluation (T15) ∥ deployment preparation and CI (T16, T17);</li>
+      <li>this document ∥ fixes to the first CI runs.</li>
+    </ul>
+    Parallel work was made safe by fixing shared contracts first (the §6.9 API JSON, the retrieval interface, one shared Claude client),
+    by giving each sub-agent its own files, and by having agents return a draft log entry instead of editing the shared log.</li>
+  <li><strong>Released through gates.</strong> CI checks and the smoke evaluation run on every push, and a person starts every production
+    deploy (<a href="#ci-gates">evaluation gates</a>).</li>
+</ol>
+
+<h3>Human review checkpoints</h3>
+<p>The AI never moved past these points on its own:</p>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Checkpoint</th><th scope="col">What was reviewed</th><th scope="col">Outcome</th></tr></thead>
+<tbody>
+<tr><td>Spec lock</td><td>Spec drafts 0.1–0.5, assumptions, open questions</td><td>14 comments answered; spec locked at v1.0</td></tr>
+<tr><td>Plan approval</td><td>Plan, task list, three open decisions</td><td>All three decided before coding</td></tr>
+<tr><td>Checkpoint A</td><td>Architecture overview and the OCR spike results</td><td>Spike reviewed; Docling + RapidOCR with five adjustments</td></tr>
+<tr><td>Checkpoint B</td><td>First full index of the book; spot-check of the chunks for pages 8, 33–36 and 40 in <code>document.md</code></td><td>Index approved with <code>ragapp ingest approve</code></td></tr>
+<tr><td>Checkpoint C</td><td>AQ1–AQ3 in the chat UI, a declined and a blocked question, measured latency</td><td>Approved; streaming chosen to address latency</td></tr>
+<tr><td>Checkpoint D</td><td>Each success criterion with its evidence; the reviewed golden set</td><td>P0 complete, open points recorded</td></tr>
+</tbody></table></div>
+<p>Between checkpoints, the same rule applied to anything with consequences:</p>
+<ul>
+  <li>every new index waited for a person to approve it;</li>
+  <li>outward-facing actions waited for explicit confirmation: accepting the Tigris terms, the first Fly deploy, pushing to GitHub;</li>
+  <li>choices made from data were put to the product owner with the numbers, and the product owner decided:
+    <ul>
+      <li>hierarchical chunks with hybrid search;</li>
+      <li><code>final_k</code> 8;</li>
+      <li>streaming answers;</li>
+      <li>the 2.5 s rewrite deadline;</li>
+      <li>how AQ3 is gated.</li>
+    </ul></li>
+</ul>
 
 <h3>Tools</h3>
 <ul>

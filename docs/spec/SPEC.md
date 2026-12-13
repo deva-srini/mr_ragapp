@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.1
+Version: 2.2
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -300,24 +300,32 @@ Decision rule (pre-registered): highest Recall@5 on the retrieval golden subset;
 
 `chunk_id`: `p{first_pdf_page:03d}_{section_slug}_{n:02d}` (e.g. `p040_care-of-the-eye-and-ear_02`); parents use the suffix `_P`. Stable across re-runs when the text doesn't change. [CR]
 
-Chroma document = chunk text with heading path. Chroma metadata (flat scalars):
+Each part of a chunk is stored once (v2.2):
+
+- **Chroma document = `body`**, the book's own words: the chunk's paragraphs, or a figure chunk's caption.
+- **Embedded text** = heading path + side-notes + body + figure captions and descriptions. It is not stored; `Chunk.text` rebuilds it from the parts, so ingestion (embedding) and the answer engine (reranking) use the same string.
+- **Quotable text** = body + side-notes + figure captions (all printed in the book). Model-written figure descriptions help search and are shown to the answer model as labelled context, but are never accepted as quotes.
+
+Chroma metadata (flat scalars; list fields stored as JSON arrays):
 
 | Field | Type | Notes |
 |---|---|---|
 | `chunk_id` | str | |
 | `doc_id`, `doc_version` | str | `doc_version` = sha256(PDF)[:12] |
-| `index_version` | str | `<strategy>-<yyyymmddHHMM>` |
+| `index_version` | str | `<doc_id>--<strategy>-<run_id>` |
 | `pdf_page_start`, `pdf_page_end` | int | |
-| `printed_pages` | str | e.g. `"57-58"` |
+| `printed_pages` | JSON list | e.g. `["57", "58"]` |
 | `chapter`, `section`, `heading_path` | str | |
-| `sidenotes` | str | `\|`-joined |
+| `sidenotes` | JSON list | printed side-notes (quotable) |
+| `figure_ids`, `figure_captions` | JSON list | captions are quotable |
+| `figure_descriptions` | JSON list | model-written, one per caption; never quotable |
 | `chunk_type` | str | `text` \| `figure` |
 | `chunk_level` | str | `flat` \| `child` \| `parent` |
 | `parent_id` | str | children only |
-| `figure_ids` | str | comma-joined |
-| `summary`, `keywords`, `questions` | str | Sonnet-generated |
-| `block_hashes` | str | content hashes of source blocks (for reuse, §5.8) |
-| `content_hash` | str | sha256 of chunk text |
+| `summary` | str | Sonnet-generated |
+| `keywords`, `questions` | JSON list | Sonnet-generated |
+| `block_ids`, `block_hashes` | JSON list | source blocks and their content hashes (for reuse, §5.8) |
+| `content_hash` | str | sha256 of the chunk's body (figure chunks: caption + description) |
 | `ocr_engine`, `parser` | str | |
 
 Parents of the `hierarchical` strategy live in a sibling collection `<collection>__parents` in the same local Chroma directory (fetched by id, not searched).
@@ -487,7 +495,7 @@ Experiment E4 (§9) tunes the guardrail prompt on the security and routing golde
 
 ### 6.4 [3] Retrieve and reflect [R]
 
-Each round: local Chroma top-k 20 per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents) → top 6 (for `hierarchical`, swap children for their parents after reranking).
+Each round: local Chroma top-k 20 per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents, on the rebuilt embedded text) → top 8 (`retrieval.final_k`; 6 left an AQ3 evidence page at rank 8, T10) (for `hierarchical`, swap children for their parents after reranking).
 **Sufficiency check (Haiku)** → `{sufficient, missing, next_query}` — skipped when the top rerank score ≥ 0.80.
 If not sufficient and rounds < `max_reflection_rounds` (default **3**, config), retrieve with `next_query` and add new chunks (cap 10). Stop when sufficient, out of rounds, or a round adds nothing. The stop reason (`sufficient` | `exhausted`) feeds the confidence score.
 
@@ -505,7 +513,9 @@ class GeneratedAnswer(BaseModel):
 
 Prompt rules (`prompts/answer.v1.md`): use only the excerpts; say so if they don't cover the question; every factual sentence backed by a citation; quotes copied exactly; plain words, explain old or technical terms; when the book's advice differs from modern guidance, answer as the book says and add one neutral note [D-10].
 
-Post-checks in code: each `chunk_id` must be in the retrieved set; each quote must appear in its chunk (normalised whitespace, case-insensitive). Bad citations are dropped; if none are left, one retry; then "I couldn't find a well-supported answer".
+Context sent to the model, per retrieved chunk: chunk id and PDF pages, heading path, side-notes, body and figure captions marked as the book's words, and figure descriptions marked as "not the book's words; do not quote".
+
+Post-checks in code: each `chunk_id` must be in the retrieved set; each quote must appear in that chunk's quotable text (body, side-notes, figure captions; normalised whitespace, case-insensitive). Bad citations are dropped; if none are left, one retry; then "I couldn't find a well-supported answer".
 
 ### 6.6 Memory condensation [R]
 
@@ -1083,3 +1093,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 1.3 | 2026-12-13 | Index snapshots are `.tar.gz` instead of `.tar.zst` (Python 3.12's tarfile has no zstd; the snapshot is ~3 MB) |
 | 2.0 | 2026-12-13 | Generic ingestion: one workflow per document from a base pipeline, YAML profile and optional subclass (§5.0, D-20); one index and active pointer per document, searched together (§5.7, §6.4, D-21). Book-specific cleaning rules move from code to the profile |
 | 2.1 | 2026-12-13 | §5.0 matches the implementation: `body` section kind for documents without chapter rules; what the book's subclass overrides; rollback only to approved versions |
+| 2.2 | 2026-12-13 | Chunk parts stored once: Chroma document = body (the book's words), embedded text rebuilt from parts, list metadata as JSON, figure captions and descriptions as separate fields; quotes checked only against the book's words; context format for generation; `final_k` 6 → 8 (§5.6, §6.4, §6.5) |

@@ -752,3 +752,16 @@ corrected by hand.
   4th AQ3 run exposed an unhandled malformed-JSON answer (would have been a 500 for the user).
   AQ3 stays below the judge thresholds, so the automatic deploy gate will fail until it is
   addressed or the thresholds/golden set are revised by the author.
+
+### 42. AQ3 accepted as a limitation; gate exception — 2026-12-13
+
+- **Goal:** unblock the release gate without hiding the AQ3 gap.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "go with option 3 for AQ3".
+- **AI output:** per-turn `acceptance_overrides` in `eval/thresholds.yaml` (with a required
+  reason) and in the gate; AQ3 gated at faithfulness ≥ 0.85 and key points ≥ 0.6; AQ1/AQ2
+  unchanged; 2 tests; spec v2.7; experiment log C14; README limitation updated.
+- **Validation:** 45 evaluation tests pass; CI smoke run after the push.
+- **Corrections / decisions:** the author chose to keep AQ3 as a documented limitation (over
+  revising the golden key points or the answer prompt). Claude set the exception just below every
+  measured AQ3 score, so a real regression still fails the gate.

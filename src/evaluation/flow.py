@@ -74,9 +74,14 @@ class AcceptanceThresholds(BaseModel):
     key_point_coverage: float
 
 
+class AcceptanceOverride(AcceptanceThresholds):
+    reason: str  # why this turn has its own thresholds (author-approved)
+
+
 class Thresholds(BaseModel):
     version: int
     acceptance: AcceptanceThresholds
+    acceptance_overrides: dict[str, AcceptanceOverride] = {}  # turn id, e.g. "C03.0"
     pass_rate: dict[str, float]
     mean: dict[str, float | None] = {}
 
@@ -278,8 +283,8 @@ def run_suite(
 def apply_gate(turns: list[TurnResult], thresholds: Thresholds, judged: bool) -> GateResult:
     """Marks each turn passed or failed and decides the run. A turn fails on any failed code
     check, and an acceptance turn also on a judge score under its threshold (when judged)."""
-    accept = thresholds.acceptance
     for turn in turns:
+        accept = thresholds.acceptance_overrides.get(turn.turn_id, thresholds.acceptance)
         turn.failures = [f"{c.name}: {c.detail}" for c in turn.checks if c.status == "fail"]
         if turn.acceptance and judged:
             if turn.judge is None:

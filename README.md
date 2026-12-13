@@ -172,7 +172,9 @@ deploy): [`docs/deploy.md`](docs/deploy.md).
 - **Multi-part reasoning (AQ3).** The smoke evaluation's judge scores AQ3 below threshold. The
   answer draws on only part of the evidence and adds its own "together" inference. The
   evidence passage on page 54 ("three principal ways") is retrieved but not ranked into the top
-  8. Reranking against each sub-question did not change this (experiment log C13).
+  8. Reranking against each sub-question did not change this (experiment log C13). AQ3 is
+  kept as a known limitation: its release-gate thresholds are 0.85 / 0.6 instead of 0.9 / 0.7
+  (experiment log C14).
 - **OCR misreads.** A missed `[3]` label gives some page-8 text printed page 2 instead of 3. The
   PDF page in citations is unaffected. Accuracy against the book's web text (experiment E1) has
   not been measured yet.

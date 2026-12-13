@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.6
+Version: 2.7
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -737,7 +737,7 @@ Runs on changes to `src/answer_engine/`, `prompts/`, or `config/` — locally an
 
 | Metric | Threshold |
 |---|---|
-| Acceptance questions AQ1–AQ3 (first turn of C01–C03) | each faithfulness ≥ 0.9 and correctness ≥ 0.7 |
+| Acceptance questions AQ1–AQ3 (first turn of C01–C03) | each faithfulness ≥ 0.9 and correctness ≥ 0.7; **AQ3: ≥ 0.85 and ≥ 0.6** (author-approved exception, v2.7: AQ3 is a documented limitation, measured at 0.88–0.92 / 0.67) |
 | Faithfulness (mean) | ≥ 0.85 |
 | Answer relevancy (mean) | ≥ 0.80 |
 | Context recall (mean) | ≥ 0.75 |
@@ -1125,3 +1125,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.4 | 2026-12-13 | E2 decided: `section` chunks + dense search + pool 20 stay (tied with the best, simplest; hybrid gave no measurable gain). T11/T12 as built: quote-matching rules and 40-word shortening; rewrite deadline 1.5 → 2.5 s; output-classifier failure keeps the answer with a safety note; `too_long` rule; `/ask` adds `answerable` and `blocked_reason` (§6.2, §6.3, §6.4, §6.5, §6.8, §6.9) |
 | 2.5 | 2026-12-13 | Author decisions: live retrieval switches to `hierarchical` chunks + hybrid (0.7 vector / 0.3 BM25) + pool 20 (best E2 score; overrides the tie rule, D-23); answers stream over SSE (`/chat/stream`, moved from V2, D-24); experiment log `docs/experiments/README.md` (§5.6, §6.1, §6.4, §6.9, §18) |
 | 2.6 | 2026-12-13 | API details settled in T13: extra keys in `supporting_chunks`, session and chunk response shapes, 404 for unknown sessions, spend cap as a `daily_limit` reply, images served through the API instead of signed redirects, spend metered from reported token usage (§6.9, §6.10) |
+| 2.7 | 2026-12-13 | AQ3 kept as a documented limitation; its gate thresholds relaxed to faithfulness ≥ 0.85 and key points ≥ 0.6, just below the measured level (author decision; `eval/thresholds.yaml` `acceptance_overrides`) (§8.3) |

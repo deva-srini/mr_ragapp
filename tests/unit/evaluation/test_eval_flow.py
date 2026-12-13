@@ -189,3 +189,27 @@ def test_outputs_are_written(golden, thresholds, tmp_path) -> None:
     assert experiments.execute(
         "SELECT experiment, arm FROM runs WHERE run_id = ?", (run_id,)
     ).fetchone() == ("smoke", "judge")
+
+
+def test_aq3_has_an_author_approved_override_and_others_keep_the_default(thresholds) -> None:
+    override = thresholds.acceptance_overrides["C03.0"]
+    assert (override.faithfulness, override.key_point_coverage) == (0.85, 0.6)
+    assert override.reason
+    assert set(thresholds.acceptance_overrides) == {"C03.0"}
+
+
+def test_an_override_changes_only_its_own_turn(golden, thresholds) -> None:
+    from evaluation.flow import AcceptanceOverride
+
+    judge = FakeJudge(supported=lambda item: item.question != AQ1)  # AQ1 faithfulness 0.50
+    relaxed = thresholds.model_copy(
+        update={
+            "acceptance_overrides": {
+                "C01.0": AcceptanceOverride(faithfulness=0.4, key_point_coverage=0.7, reason="t")
+            }
+        }
+    )
+    result, _ = run(golden, relaxed, judge=judge)
+
+    assert turn(result, "C01.0").passed
+    assert result.gate.passed

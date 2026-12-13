@@ -48,6 +48,14 @@ class LimitSettings(BaseModel):
     requests_per_day: int = 200
     daily_spend_usd: float = 5.0
     max_body_bytes: int = 4096
+    # USD per million (input, output) tokens, for the spend cap. Assumed list prices; check them
+    # against the current price list before relying on the cap.
+    prices: dict[str, tuple[float, float]] = {
+        "claude-sonnet-5-5": (3.0, 15.0),
+        "claude-haiku-4-5-20251001": (1.0, 5.0),
+        "claude-opus-5-5": (5.0, 25.0),
+    }
+    cohere_usd_per_request: float = 0.003  # query embeddings + one rerank, estimated
 
 
 class GuardrailSettings(BaseModel):

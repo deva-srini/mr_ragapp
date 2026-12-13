@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.5
+Version: 2.6
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -553,8 +553,8 @@ All under `/api/v1`; OpenAPI at `/docs`.
 | `GET` | `/sessions/{session_id}` | Session title + messages |
 | `DELETE` | `/sessions/{session_id}` | Delete a session |
 | `GET` | `/chunks/{chunk_id}` | Chunk text, pages, heading path, figure ids |
-| `GET` | `/pages/{pdf_page}/image` | Page image (signed Tigris URL redirect) |
-| `GET` | `/figures/{figure_id}/image` | Figure image |
+| `GET` | `/pages/{pdf_page}/image` | Page image, served through the API from the object store (`?doc_id=` when more than one document is live) |
+| `GET` | `/figures/{figure_id}/image` | Figure image (`?n=` for the n-th picture of a multi-picture figure) |
 | `GET` | `/healthz`, `/readyz` | Liveness; readiness checks the active index snapshot is loaded |
 | `POST` | `/admin/reload` | Reload active index (`X-Admin-Token`) |
 | `POST` | `/admin/ingest` | Start a cloud ingestion run (`X-Admin-Token`) |
@@ -580,6 +580,13 @@ All under `/api/v1`; OpenAPI at `/docs`.
 
 `ChatResponse` = same fields + `session_id`, `message_id`.
 
+Response details settled in T13 (the chat UI was built against them):
+- Each `supporting_chunks` item also carries `heading_path`, `figure_ids` and `doc_id`.
+- `GET /sessions/{id}` → `{session_id, title, created_at, messages: [{role: "user", content}, {role: "assistant", message_id, …ChatResponse fields}]}`.
+- `GET /chunks/{id}` → the chunk's fields as in §5.6 (`body`, `pdf_page_start`/`end`, `printed_pages`, `heading_path`, `sidenotes`, `figure_ids`, `figure_captions`, `figure_descriptions`, …), for searched chunks and parents alike.
+- `/chat` or `/chat/stream` with an unknown `session_id` → 404 "This chat no longer exists".
+- Daily spend cap reached → a normal answer with `blocked_reason: "daily_limit"` and a friendly message (rate limit → HTTP 429 with `Retry-After`; body over 4 KB → 413).
+
 **Streaming (v2.5):** `POST /api/v1/chat/stream` takes the same body as `/chat` and returns Server-Sent Events:
 
 | Event | Data | When |
@@ -601,7 +608,7 @@ Sessions: the server creates a random UUID4 `session_id`; the browser keeps its 
 
 ### 6.10 Abuse and cost protection [D-11]
 
-Per-IP rate limit 20/min and 200/day; request body ≤ 4 KB; daily LLM spend cap (from token counts, Q5) with a friendly "daily limit reached" reply.
+Per-IP rate limit 20/min and 200/day (client IP from Fly's `Fly-Client-IP` header); request body ≤ 4 KB; daily LLM spend cap (from token counts, Q5) with a friendly "daily limit reached" reply. Token counts come from Claude's reported usage: an HTTP response hook records every non-streamed call, and the streamed answer reports its own usage. Prices per million tokens are configuration (`limits.prices`, assumed list prices to be checked); Cohere is charged a configured estimate per answered request. Spend and `request_metrics` (request id, path, status, latency) live in `app.db`.
 
 ### 6.11 Non-functional targets
 
@@ -1117,3 +1124,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.3 | 2026-12-13 | Experiment E2 moved into P0 and widened to a grid of chunking × search type: hybrid search (BM25 + vectors, RRF or weighted) is a candidate now instead of V2; primary metric quote recall@8 (page recall rewards long chunks); E3 keeps the remaining retrieval settings (§5.5, §6.4, §9, §18, §20, D-22) |
 | 2.4 | 2026-12-13 | E2 decided: `section` chunks + dense search + pool 20 stay (tied with the best, simplest; hybrid gave no measurable gain). T11/T12 as built: quote-matching rules and 40-word shortening; rewrite deadline 1.5 → 2.5 s; output-classifier failure keeps the answer with a safety note; `too_long` rule; `/ask` adds `answerable` and `blocked_reason` (§6.2, §6.3, §6.4, §6.5, §6.8, §6.9) |
 | 2.5 | 2026-12-13 | Author decisions: live retrieval switches to `hierarchical` chunks + hybrid (0.7 vector / 0.3 BM25) + pool 20 (best E2 score; overrides the tie rule, D-23); answers stream over SSE (`/chat/stream`, moved from V2, D-24); experiment log `docs/experiments/README.md` (§5.6, §6.1, §6.4, §6.9, §18) |
+| 2.6 | 2026-12-13 | API details settled in T13: extra keys in `supporting_chunks`, session and chunk response shapes, 404 for unknown sessions, spend cap as a `daily_limit` reply, images served through the API instead of signed redirects, spend metered from reported token usage (§6.9, §6.10) |

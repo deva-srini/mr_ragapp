@@ -589,3 +589,41 @@ corrected by hand.
   (hierarchical + hybrid vs hybrid on current chunks) and explained hierarchical chunking with
   the pure-air chapter as an example; the author chose hierarchical + hybrid. The memory note
   "log every experiment in docs/experiments/README.md" was saved for future sessions.
+
+### 33. Answer streaming — 2026-12-13
+
+- **Goal:** show the answer while Sonnet writes it (author decision D-24, after 9.4–12 s
+  end-to-end latency).
+- **Tools / models:** Claude Code (Opus 5.5); Anthropic SDK `beta.messages.stream` with
+  `output_format` (checked in the SDK before use); Sonnet 5.5.
+- **AI output:** `answer_engine/streaming.py` (`AnswerTextExtractor` decodes the `answer` field
+  of the structured JSON as it streams, escape-safe across pieces; `StreamSink`);
+  `ClaudeAnswerModel.stream`; the generator streams and sends `reset` before a retry; the
+  pipeline emits `checking`/`searching`/`writing` stages.
+- **Validation:** tests first for the extractor (piece sizes 1–1000, escapes, text outside the
+  field) and for stages + reset through the pipeline; live: first text 4.0 s, complete answer
+  8.1 s (experiment log C8).
+- **Corrections / decisions:** the final `done` event is authoritative; streamed text is
+  replaced if a retry, fallback or safety note changed the answer (spec v2.5).
+
+### 34. T13 — API service; chat UI on the stream — 2026-12-13
+
+- **Goal:** the FastAPI service of §6.9/§6.10 and the UI on the real streaming endpoint.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **AI output:** `answer_engine/api.py` (`/ask`, `/chat`, `/chat/stream` SSE, sessions get/delete,
+  chunks, page and figure images, `/healthz`, `/readyz`, `/admin/reload`; request-id middleware,
+  JSON request logs, `request_metrics`, 4 KB body limit, start-up index polling and warm-up);
+  `limits.py` (per-IP sliding-window rate limit; `SpendMeter` from Claude's reported usage via an
+  httpx response hook plus the streamed answer's usage, Cohere at a configured estimate);
+  `sessions.py` (sessions and messages in `app.db`); citations carry `heading_path`,
+  `figure_ids`, `doc_id`; `web/app.js` reads the SSE stream (draft text, stage messages, final
+  reply replaces the draft); the mock API gained the same stream.
+- **Validation:** 13 API tests with a fake pipeline (core format, history across turns,
+  sessions, 404s, SSE event order, 21st request → 429, spend cap reply, 413, `/readyz` 503,
+  chunk/page/figure endpoints, admin token, request id). Live `ragapp serve`: streamed answer
+  with first text at 3.4 s, page image served, injection blocked (experiment log C9).
+- **Corrections / decisions:** spec v2.6 records the response shapes the UI agent had assumed
+  (all adopted), images served through the API instead of signed redirects, and assumed model
+  prices as configuration. A first version of the Cohere charge edited the last spend row; it
+  was replaced by `SpendMeter.add` before commit. The UI's streaming has not been checked in a
+  browser yet.

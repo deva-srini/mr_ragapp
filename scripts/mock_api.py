@@ -15,13 +15,16 @@ Trigger words in the message, for exercising the UI states:
 
 import asyncio
 import html
+import json
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -304,6 +307,23 @@ def create_app() -> FastAPI:
         messages.append({"message_id": str(uuid.uuid4()), "role": "user", "content": message})
         messages.append({"role": "assistant", **response})
         return response
+
+    @app.post("/api/v1/chat/stream")
+    async def chat_stream(request: ChatRequest) -> StreamingResponse:
+        """The same reply as /chat, streamed as the real API does (spec §6.9)."""
+        final = await chat(request)  # raises 404/429/500 before the stream starts
+
+        async def events() -> AsyncIterator[str]:
+            for stage in ("checking", "searching", "writing"):
+                yield f"event: status\ndata: {json.dumps({'stage': stage})}\n\n"
+                await asyncio.sleep(0.2)
+            if not final.get("blocked_reason"):
+                for word in final["answer"].split(" "):
+                    yield f"event: delta\ndata: {json.dumps({'text': word + ' '})}\n\n"
+                    await asyncio.sleep(0.03)
+            yield f"event: done\ndata: {json.dumps(final)}\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
 
     @app.get("/api/v1/sessions/{session_id}")
     def get_session(session_id: str) -> dict[str, Any]:

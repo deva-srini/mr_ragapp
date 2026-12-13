@@ -32,6 +32,7 @@ from answer_engine.guardrails import (
     load_prompt_fragments,
     understand_and_guard,
 )
+from answer_engine.limits import SpendMeter
 from answer_engine.retrieve import IndexSource, RetrievedChunk, retriever_from_settings
 from answer_engine.rewrite import ChatTurn, ClaudeQueryRewriter, QueryRewriter
 from answer_engine.streaming import StreamSink
@@ -48,6 +49,9 @@ class SupportingChunk(BaseModel):
     printed_page: str | None
     quote: str
     relevance: float  # rerank score, 0 to 1
+    heading_path: str = ""
+    figure_ids: list[str] = []
+    doc_id: str = ""
 
 
 class Confidence(BaseModel):
@@ -136,7 +140,7 @@ class AnswerPipeline:
         result = self.generator.generate(query, chunks, sink)  # [4] generate + verify citations
         generated_at = time.perf_counter()
 
-        response = respond(question, result, trace_id)
+        response = respond(question, result, trace_id, chunks)
         if guards and response.answerable:  # [5] output guardrail
             check = check_output(
                 query,
@@ -182,7 +186,13 @@ def blocked(question: str, reply: str, route: str | None, trace_id: str) -> Answ
     )
 
 
-def respond(question: str, result: GenerationResult, trace_id: str) -> AnswerResponse:
+def respond(
+    question: str,
+    result: GenerationResult,
+    trace_id: str,
+    chunks: Sequence[RetrievedChunk] = (),
+) -> AnswerResponse:
+    by_id = {c.chunk_id: c.chunk for c in chunks}
     return AnswerResponse(
         question=question,
         answer=result.answer.answer,
@@ -193,6 +203,9 @@ def respond(question: str, result: GenerationResult, trace_id: str) -> AnswerRes
                 printed_page=c.printed_page,
                 quote=c.quote,
                 relevance=round(c.relevance, 4),
+                heading_path=by_id[c.chunk_id].heading_path if c.chunk_id in by_id else "",
+                figure_ids=by_id[c.chunk_id].figure_ids if c.chunk_id in by_id else [],
+                doc_id=by_id[c.chunk_id].doc_id if c.chunk_id in by_id else "",
             )
             for c in result.citations
         ],
@@ -225,7 +238,7 @@ def confidence(result: GenerationResult) -> Confidence:
 
 
 def pipeline_from_settings(
-    settings: Settings, indexes: IndexSource | None = None
+    settings: Settings, indexes: IndexSource | None = None, spend: SpendMeter | None = None
 ) -> AnswerPipeline:
     """The real pipeline: Cohere retrieval over `indexes` (default: every live index) and Sonnet."""
     if indexes is None:
@@ -234,8 +247,14 @@ def pipeline_from_settings(
         loader = IndexLoader(settings)
         loader.refresh()
         indexes = loader
-    client = client_from_settings(settings)  # one client: one warm connection pool
-    model = ClaudeAnswerModel(settings.models.answer, load_prompt(ANSWER_PROMPT), client)
+    # One client: one warm connection pool. With a spend meter, every call's usage is recorded.
+    client = client_from_settings(settings, spend.http_hook() if spend else None)
+    model = ClaudeAnswerModel(
+        settings.models.answer,
+        load_prompt(ANSWER_PROMPT),
+        client,
+        on_usage=spend.record_usage if spend else None,
+    )
     rails = settings.guardrails
     guards = Guards(
         input_classifier=ClaudeInputClassifier(

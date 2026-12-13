@@ -347,12 +347,14 @@ class ClaudeAnswerModel:
         client: anthropic.Anthropic | None = None,
         effort: Literal["low", "medium", "high"] = "low",
         max_tokens: int = 8000,
+        on_usage: Callable[[str, Any], None] | None = None,
     ) -> None:
         self.model = model
         self.prompt = prompt
         self.client = client or anthropic.Anthropic()
         self.effort: Literal["low", "medium", "high"] = effort
         self.max_tokens = max_tokens
+        self.on_usage = on_usage  # streamed calls report token usage here (spend cap)
 
     def _request(self, question: str, context: str, feedback: str | None) -> dict[str, Any]:
         content = f"<excerpts>\n{context}\n</excerpts>\n\nQuestion: {question}"
@@ -386,6 +388,8 @@ class ClaudeAnswerModel:
                 if text := extractor.feed(piece):
                     on_text(text)
             message = s.get_final_message()
+        if self.on_usage:
+            self.on_usage(message.model, message.usage)
         if message.stop_reason == "refusal" or message.parsed_output is None:
             return None
         return message.parsed_output

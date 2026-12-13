@@ -122,6 +122,52 @@
     }
   }
 
+  // Streams an answer (spec §6.9): calls handlers.status(stage), handlers.delta(text),
+  // handlers.reset(), and resolves with the final ChatResponse from the `done` event.
+  async function streamChat(body, handlers) {
+    let response;
+    try {
+      response = await fetch(API + "/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new ApiError(0, errorMessage(0));
+    }
+    if (!response.ok || !response.body) throw new ApiError(response.status, errorMessage(response.status));
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) !== -1) {
+        const block = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        let event = "message";
+        let data = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) event = line.slice(7);
+          else if (line.startsWith("data: ")) data += line.slice(6);
+        }
+        let payload = {};
+        try { payload = data ? JSON.parse(data) : {}; } catch { continue; }
+        if (event === "status") handlers.status(payload.stage);
+        else if (event === "delta") handlers.delta(payload.text || "");
+        else if (event === "reset") handlers.reset();
+        else if (event === "done") return payload;
+        else if (event === "error") {
+          const status = payload.status || 500;
+          throw new ApiError(status, payload.message || errorMessage(status));
+        }
+      }
+    }
+    throw new ApiError(502, errorMessage(502));
+  }
+
   // ---------- sessions (this browser's list) ----------
 
   function sessions() {
@@ -391,8 +437,27 @@
     if (currentId) body.session_id = currentId;
     const myView = view;
 
+    // The answer appears as it is written; the final reply (verified quotes, evidence) replaces it.
+    const draftText = el("p", { class: "answer" }, "");
+    const draft = el("div", { class: "msg msg-assistant msg-draft" },
+      el("p", { class: "msg-label" }, "Answer"), draftText);
+    const stages = {
+      checking: "Checking your question…",
+      searching: "Searching the book…",
+      writing: "Writing the answer…",
+    };
     try {
-      const reply = await api("/chat", { method: "POST", body: JSON.stringify(body) });
+      const reply = await streamChat(body, {
+        status: (stage) => setStatus(stages[stage] || "Working…", true),
+        delta: (piece) => {
+          if (myView !== view) return;
+          if (!draft.isConnected) els.thread.append(draft);
+          draftText.textContent += piece;
+          scrollToEnd();
+        },
+        reset: () => { draftText.textContent = ""; },
+      });
+      draft.remove();
       if (reply && reply.session_id) {
         upsertSession(reply.session_id, text);
         if (!currentId && myView === view) setCurrent(reply.session_id);
@@ -404,6 +469,7 @@
       }
       setStatus("");
     } catch (err) {
+      draft.remove();
       els.thread.append(renderError(err.message));
       scrollToEnd();
       setStatus("");

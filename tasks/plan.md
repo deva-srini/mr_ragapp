@@ -79,7 +79,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T10 Retriever + rerank + index loader
 - [x] T11 Grounded generation, citation verifier, `answer_question()`, `ragapp ask`
 - [x] T12 Input/output guardrails + query rewrite (Haiku, parallel)
-- [ ] T13 FastAPI: `/ask`, `/chat`, sessions, evidence endpoints, rate limit + spend cap
+- [x] T13 FastAPI: `/ask`, `/chat`, sessions, evidence endpoints, rate limit + spend cap
 - [ ] **Checkpoint C**
 
 ### Phase 4 — UI, evaluation, release

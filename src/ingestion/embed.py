@@ -41,13 +41,19 @@ class CohereEmbedder:
 def embed_chunks(
     chunks: Sequence[Chunk], store: ObjectStore, embedder: DocumentEmbedder
 ) -> list[list[float]]:
+    return embed_texts([c.text for c in chunks], store, embedder)
+
+
+def embed_texts(
+    texts: Sequence[str], store: ObjectStore, embedder: DocumentEmbedder
+) -> list[list[float]]:
     keys = [
-        f"cache/embeddings/{embedder.model}/{hashlib.sha256(c.text.encode()).hexdigest()[:32]}.json"
-        for c in chunks
+        f"cache/embeddings/{embedder.model}/{hashlib.sha256(t.encode()).hexdigest()[:32]}.json"
+        for t in texts
     ]
-    missing = [i for i, key in enumerate(keys) if not store.exists(key)]
+    missing = list(dict.fromkeys(i for i, key in enumerate(keys) if not store.exists(key)))
     if missing:
-        fresh = embedder.embed_documents([chunks[i].text for i in missing])
+        fresh = embedder.embed_documents([texts[i] for i in missing])
         for i, vector in zip(missing, fresh, strict=True):
             store.put_bytes(keys[i], json.dumps(vector).encode())
     return [json.loads(store.get_bytes(key)) for key in keys]

@@ -16,7 +16,9 @@ config_app = typer.Typer(help="Inspect the resolved configuration.")
 
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(eval_app, name="eval")
+exp_app = typer.Typer(help="Retrieval experiments (spec §9).")
 app.add_typer(config_app, name="config")
+app.add_typer(exp_app, name="exp")
 
 console = Console()
 
@@ -184,3 +186,66 @@ def ingest_activate(
 
     activate(doc_id, index_version, load_settings())
     console.print(f"[bold]{doc_id}[/bold] now uses index [bold]{index_version}[/bold].")
+
+
+@exp_app.command("run")
+def exp_run(
+    experiment: str = typer.Argument(..., help="Experiment id; currently only E2."),
+    doc_id: str = typer.Option("principles_of_public_health", help="Document to experiment on."),
+) -> None:
+    """Run every arm of an experiment and record it in experiments/experiments.db."""
+    if experiment.upper() != "E2":
+        raise typer.BadParameter("only E2 is implemented")
+    from experiments import e2  # needs the `ingest` extra (chunkers)
+
+    run_ids = e2.run(load_settings(), doc_id, log=console.print)
+    console.print(f"Recorded {len(run_ids)} arm runs. Next: ragapp exp compare E2")
+
+
+@exp_app.command("compare")
+def exp_compare(
+    experiment: str = typer.Argument("E2"),
+    top: int = typer.Option(20, help="Rows to show."),
+    json_out: Path | None = typer.Option(None, help="Also write the decision as JSON here."),
+) -> None:
+    """Apply the pre-registered decision rule and show the arms."""
+    from rich.table import Table
+
+    from experiments.compare import decide, to_json
+
+    decision = decide(experiment.upper())
+    table = Table(
+        "Arm",
+        "Quote R@8",
+        "Page R@8",
+        "MRR",
+        "Pool R",
+        "No-rerank R",
+        "Tokens",
+        "Δ vs leader [95% CI]",
+        title=f"{experiment.upper()}: leader {decision.leader.arm}, winner {decision.winner.arm}",
+    )
+    for arm in decision.arms[:top]:
+        m = arm.metrics
+        if not arm.eligible:
+            diff = "over token budget"
+        elif arm.diff is None or arm is decision.leader:
+            diff = "leader"
+        else:
+            diff = f"{arm.diff[0]:+.3f} [{arm.diff[1]:+.3f}, {arm.diff[2]:+.3f}]" + (
+                " tie" if arm.tied else ""
+            )
+        name = f"[bold]{arm.arm}[/bold]" if arm is decision.winner else arm.arm
+        table.add_row(
+            name,
+            f"{m['quote_recall']:.3f}",
+            f"{m['page_recall']:.3f}",
+            f"{m['mrr']:.3f}",
+            f"{m['pool_quote_recall']:.3f}",
+            f"{m['norerank_quote_recall']:.3f}",
+            f"{m['tokens']:.0f}",
+            diff,
+        )
+    console.print(table)
+    if json_out:
+        json_out.write_text(to_json(decision))

@@ -1,13 +1,16 @@
 """Claude calls made during ingestion: figure descriptions and chunk metadata."""
 
 import base64
+import hashlib
 
 import anthropic
 from anthropic.types.beta import BetaContentBlockParam
+from pydantic import BaseModel
 
 from core.llm import FALLBACK_BETA
 from core.models import Chunk
 from core.prompts import Prompt
+from core.storage.object_store import ObjectStore
 from ingestion.enrich import ChunkMetadata
 from ingestion.figures import FigureDescription
 
@@ -73,3 +76,52 @@ class ClaudeChunkEnricher:
         if response.stop_reason == "refusal" or response.parsed_output is None:
             return ChunkMetadata(summary="", keywords=[], questions=[])
         return response.parsed_output
+
+
+class ChunkContext(BaseModel):
+    context: str  # one or two sentences
+
+
+class ClaudeContextWriter:
+    """Context lines for the `section_ctx` strategy, cached by section, passage, prompt and
+    model. The section text is marked for prompt caching: a section's passages share it."""
+
+    def __init__(
+        self, model: str, prompt: Prompt, store: ObjectStore, client: anthropic.Anthropic
+    ) -> None:
+        self.model, self.prompt, self.store, self.client = model, prompt, store, client
+
+    def __call__(self, section: str, chunk: Chunk) -> str:
+        digest = hashlib.sha256(
+            "\n".join([self.prompt.name, self.model, section, chunk.body]).encode()
+        ).hexdigest()[:32]
+        key = f"cache/chunk_context/{digest}.json"
+        if self.store.exists(key):
+            return ChunkContext.model_validate_json(self.store.get_bytes(key)).context
+        response = self.client.beta.messages.parse(
+            model=self.model,
+            max_tokens=400,
+            system=self.prompt.text,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"<section>\n{section}\n</section>",
+                            "cache_control": {"type": "ephemeral"},
+                        },
+                        {"type": "text", "text": f"<passage>\n{chunk.body}\n</passage>"},
+                    ],
+                }
+            ],
+            output_format=ChunkContext,
+            output_config={"effort": "low"},
+            betas=[FALLBACK_BETA],
+            fallbacks="default",
+        )
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            return ""  # no context line rather than an invented one
+        context = response.parsed_output.context.strip()
+        self.store.put_bytes(key, ChunkContext(context=context).model_dump_json().encode())
+        return context

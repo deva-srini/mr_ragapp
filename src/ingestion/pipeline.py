@@ -58,11 +58,8 @@ class IngestionServices:
     def from_settings(cls, settings: Settings) -> "IngestionServices":
         import cohere
 
-        from ingestion.claude import (
-            ClaudeChunkEnricher,
-            ClaudeFigureDescriber,
-            client_from_settings,
-        )
+        from core.llm import client_from_settings
+        from ingestion.claude import ClaudeChunkEnricher, ClaudeFigureDescriber
 
         client = client_from_settings(settings)
         return cls(

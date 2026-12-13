@@ -627,3 +627,19 @@ corrected by hand.
   prices as configuration. A first version of the Cohere charge edited the last spend row; it
   was replaced by `SpendMeter.add` before commit. The UI's streaming has not been checked in a
   browser yet.
+
+### 35. Checkpoint C preparation — 2026-12-13
+
+- **Goal:** measure latency on the live configuration and check the streaming UI before the
+  author's Checkpoint C review; start independent tasks in parallel.
+- **Tools / models:** Claude Code (Opus 5.5); Claude in Chrome; two Opus 5.5 sub-agents in
+  worktrees (T15 smoke eval; T16 preparation + T17 CI, with no outward-facing actions allowed).
+- **Key prompts:** "proceed with next steps. then holdon at checkpoint C for me to check. But you
+  can do the other tasks independent in parallel"; "approved hierarchical index".
+- **AI output:** latency script over AQ1–AQ3 × 3 through the full pipeline; experiment log C10.
+- **Validation:** first streamed text p50 3.6 s (3.0–5.3), complete answer p50 9.9 s (7.9–11.9).
+  In Chrome against `ragapp serve` on the hierarchical index: the draft streams under "Writing
+  the answer…", the final reply replaces it with a confidence badge and evidence (excerpt id,
+  PDF and printed page, heading path, verified quote, cited figures inline); no console errors.
+- **Corrections / decisions:** the ≤ 6 s target holds for the first text but not for the full
+  answer; left for the author at Checkpoint C.

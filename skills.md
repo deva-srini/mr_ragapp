@@ -164,3 +164,18 @@ corrected by hand.
 - **Validation:** checked by name only that `.env` holds the two keys (values not read).
 - **Corrections / decisions:** the author chose a separate architecture document over adding it
   to the locked spec.
+
+### 11. T1 — project scaffold, settings and CLI — 2026-12-13
+
+- **Goal:** a working uv project with the flat `src/` packages, settings loader and `ragapp` CLI.
+- **Tools / models:** Claude Code (Opus 5.5)
+- **Key prompts:** "done can you check" (Fly login confirmed; start T1 as planned).
+- **AI output:** `pyproject.toml` (Python 3.12, hatchling, ruff, pyright, pytest), `src/core/config.py`
+  (pydantic-settings; env vars > `.env` > `config/<env>.yaml` > `config/default.yaml`; API keys
+  as masked secrets, never from YAML), `src/core/cli.py` (`ingest`, `eval`, `config show`),
+  `config/default.yaml`, `.env.example`, `.gitignore` entries; tests written first.
+- **Validation:** 8 tests failed before the code existed and pass after; ruff and pyright clean;
+  `ragapp config show` loads both keys from `.env` and prints them masked.
+- **Corrections / decisions:** `ruff format` also reformatted Python snippets inside the locked
+  spec; reverted, and `docs/`, `tasks/`, `eval/` and Markdown excluded from ruff. `ask`/`serve`
+  commands deferred to the tasks that implement them instead of adding empty stubs.

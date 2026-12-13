@@ -1,0 +1,100 @@
+"""Application settings.
+
+Precedence, highest first: environment variables, `.env`, `config/<env>.yaml`,
+`config/default.yaml`.
+API keys only ever come from the environment or `.env`, never from YAML.
+"""
+
+import os
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, SecretStr
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+Env = Literal["dev", "test", "prod"]
+
+DEFAULT_CONFIG_DIR = Path(os.environ.get("RAGAPP_CONFIG_DIR", "config"))
+
+
+class ModelSettings(BaseModel):
+    answer: str = "claude-sonnet-5-5"
+    metadata: str = "claude-sonnet-5-5"
+    figure: str = "claude-sonnet-5-5"
+    guard: str = "claude-haiku-4-5-20251001"
+    rewrite: str = "claude-haiku-4-5-20251001"
+    judge: str = "claude-opus-5-5"
+    embed: str = "embed-v4.0"
+    rerank: str = "rerank-v3.5"
+
+
+class RetrievalSettings(BaseModel):
+    top_k: int = 20
+    final_k: int = 6
+
+
+class LimitSettings(BaseModel):
+    requests_per_minute: int = 20
+    requests_per_day: int = 200
+    daily_spend_usd: float = 5.0
+    max_body_bytes: int = 4096
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_nested_delimiter="__", extra="ignore")
+
+    env: Env = "dev"
+    data_dir: Path = Path("data")
+    models: ModelSettings = ModelSettings()
+    retrieval: RetrievalSettings = RetrievalSettings()
+    limits: LimitSettings = LimitSettings()
+
+    anthropic_api_key: SecretStr | None = None
+    cohere_api_key: SecretStr | None = None
+    admin_token: SecretStr | None = None
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # YAML values arrive as init kwargs (see load_settings), so init goes last: lowest priority.
+        return env_settings, dotenv_settings, init_settings
+
+
+def load_settings(
+    config_dir: Path = DEFAULT_CONFIG_DIR,
+    env_file: Path | None = Path(".env"),
+    env: Env | None = None,
+) -> Settings:
+    """Merge the YAML config for `env` under environment variables and `.env`."""
+    values = _read_yaml(config_dir / "default.yaml")
+    env_name = env or os.environ.get("ENV") or values.get("env") or "dev"
+    values = _deep_merge(values, _read_yaml(config_dir / f"{env_name}.yaml"))
+    values["env"] = env_name
+    return Settings(_env_file=env_file, **values)  # pyright: ignore[reportCallIssue]
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    return yaml.safe_load(path.read_text()) or {}
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged

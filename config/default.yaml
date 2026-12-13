@@ -1,0 +1,26 @@
+# Defaults for every environment. Environment files (dev.yaml, prod.yaml) override these keys;
+# environment variables override both (nested keys use "__", e.g. RETRIEVAL__TOP_K=40).
+# API keys never go here: they come from the environment or .env.
+
+env: dev
+data_dir: data
+
+models:
+  answer: claude-sonnet-5-5
+  metadata: claude-sonnet-5-5
+  figure: claude-sonnet-5-5
+  guard: claude-haiku-4-5-20251001
+  rewrite: claude-haiku-4-5-20251001
+  judge: claude-opus-5-5
+  embed: embed-v4.0
+  rerank: rerank-v3.5
+
+retrieval:
+  top_k: 20
+  final_k: 6
+
+limits:
+  requests_per_minute: 20
+  requests_per_day: 200
+  daily_spend_usd: 5.0
+  max_body_bytes: 4096

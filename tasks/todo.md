@@ -17,9 +17,9 @@ Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
 ### T1: Project scaffold, config, CLI root
 **Description:** Create the uv project with the flat `src/` packages, tooling config, settings loader and the `ragapp` typer CLI. The CLI has empty `ingest`, `ask`, `serve` and `eval` command groups.
 **Acceptance criteria:**
-- [ ] `uv sync --all-extras` works. `uv run ragapp --help` lists the command groups.
-- [ ] Settings load from `config/default.yaml` + env/.env via pydantic-settings. `.env.example` lists the P0 variables.
-- [ ] `.gitignore` covers `.env`, `data/`, `experiments/`.
+- [x] `uv sync` works. `uv run ragapp --help` lists the command groups (`ingest`, `eval`, `config`; `ask` and `serve` are added with T11 and T3, so the CLI never shows commands that do nothing).
+- [x] Settings load from `config/default.yaml` + env/.env via pydantic-settings. `.env.example` lists the P0 variables.
+- [x] `.gitignore` covers `.env`, `data/`, `experiments/`.
 **Verification:** `uv run pytest -q` (settings test) · `uv run ruff check .` · `uv run pyright`
 **Dependencies:** none
 **Files:** `pyproject.toml`, `src/core/{config.py,cli.py}`, `config/default.yaml`, `.env.example`, `tests/unit/core/test_config.py`

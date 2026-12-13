@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 1.2
+Version: 1.3
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -298,7 +298,7 @@ Chroma runs **embedded** (`chromadb.PersistentClient(path=...)`) everywhere — 
 - **Local dev / experiments:** `data/chroma/<index_version>/` on disk; ingestion and the API read the same folder.
 - **Prod:** the ingestion job and the API are different Fly machines and can't share a disk, so the index travels as a **snapshot**:
   1. Ingestion builds the new index in a fresh local folder `chroma/<index_version>/` (one collection `pph`, plus `pph__parents` for the hierarchical strategy). For incremental runs it first downloads the active snapshot so reused chunks (and their embeddings) are copied, not recomputed.
-  2. The folder is packed as `indexes/<index_version>.tar.zst` (+ sha256) and uploaded to Tigris. The book is small (a few MB of vectors), so this takes seconds.
+  2. The folder is packed as `indexes/<index_version>.tar.gz` (+ sha256) and uploaded to Tigris. The book is small (a few MB of vectors), so this takes seconds.
   3. On **approval** (§5.9), `state/active_index.json` is updated to point at the snapshot.
   4. The API checks the pointer every 60 s (or on `POST /admin/reload`), downloads + verifies the snapshot to its volume, opens it read-only, and swaps it in atomically. In-flight requests finish on the old index.
 - The API only reads; only ingestion writes. That's the safe way to use embedded Chroma (no concurrent writers).
@@ -393,7 +393,7 @@ raw/<doc_id>/<doc_version>.pdf                 # immutable copies
 parsed/<doc_id>/<doc_version>/document.{md,json}
 parsed/<doc_id>/<doc_version>/pages/<pdf_page>.{json,png}
 parsed/<doc_id>/<doc_version>/figures/<figure_id>.png
-indexes/<index_version>.tar.zst (+ .sha256)  # Chroma snapshots
+indexes/<index_version>.tar.gz (+ .sha256)  # Chroma snapshots
 state/active_index.json
 state/ingestion.db | state/evaluation.db       # [D-6]
 state/locks/<job>.lock
@@ -1042,3 +1042,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 1.0 | 2026-12-13 | Locked. All decisions approved with defaults; smoke suite moved to P0; reviewer-facing wording (core requirements, acceptance questions); versioning header and change history |
 | 1.1 | 2026-12-13 | Link to the architecture overview (`docs/architecture.md`, `docs/architecture.html`) from §2 and the project tree |
 | 1.2 | 2026-12-13 | `section` chunking implemented over the cleaned blocks instead of Docling's `HybridChunker` (cleaning happens after Docling) |
+| 1.3 | 2026-12-13 | Index snapshots are `.tar.gz` instead of `.tar.zst` (Python 3.12's tarfile has no zstd; the snapshot is ~3 MB) |

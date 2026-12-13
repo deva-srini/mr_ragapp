@@ -35,8 +35,8 @@ implement*, with a human approval at each gate. In this project:
 **When:** right after the spec was approved (`skills.md` entry 09).
 
 **What it did here:** it turned the locked spec's P0 slice into
-[`tasks/plan.md`](../tasks/plan.md) (scope, decisions, dependency graph, risks) and
-[`tasks/todo.md`](../tasks/todo.md): 18 small work items in 4 phases. Each item carries
+an implementation plan (scope, decisions, dependency graph, risks) and a task list: 18 small work
+items in 4 phases (working files, kept outside the repository). Each item carries
 acceptance criteria and a verification step, and the plan has 4 checkpoints where work stopped
 for a human review before the next phase. Three open questions from the plan (own Opus judge
 instead of RAGAS for the smoke eval, local ingestion in P0, figure descriptions and chunk

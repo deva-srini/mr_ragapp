@@ -7,6 +7,8 @@ book, with word-for-word quotes and the PDF page each quote comes from.
 - **Live app:** https://ragapp-api.fly.dev (chat UI; API under `/api/v1`, OpenAPI at `/docs`)
 - **Solution overview (start here):** [`docs/solution-overview.html`](docs/solution-overview.html) —
   system design, flow diagrams, techniques, experiments, evaluation and future work
+- **Original design notes:** [`docs/spec/rawspec.md`](docs/spec/rawspec.md) — the product owner's
+  first write-up of the approach, from which the spec was developed
 - **Design:** [`docs/spec/SPEC.md`](docs/spec/SPEC.md) (spec, versioned) ·
   [`docs/architecture.md`](docs/architecture.md) / [`.html`](docs/architecture.html) (diagrams)
 - **Data-driven decisions:** [`docs/experiments/README.md`](docs/experiments/README.md)

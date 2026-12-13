@@ -187,6 +187,7 @@ say where it is, and say so when the book does not cover something.</p>
 <tr><th scope="row">Live index</th><td><code>principles_of_public_health--hierarchical-20261213131746-6eadad</code></td></tr>
 <tr><th scope="row">Repo files</th><td>
   <a href="../README.md">README</a> ·
+  <a href="spec/rawspec.md">original design notes</a> (written by the product owner first) ·
   <a href="spec/SPEC.md">design spec (v2.9)</a> ·
   <a href="experiments/README.md">experiment log</a> ·
   <a href="experiments/E2-chunking-and-search.md">E2 write-up</a> ·
@@ -938,7 +939,7 @@ ones are copied, unchanged and with their licence, into <a href="../skills/READM
 <thead><tr><th>Skill</th><th>Source</th><th>What it did in this project</th></tr></thead>
 <tbody>
 <tr><td><a href="../skills/spec-driven-development/SKILL.md"><code>spec-driven-development</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Set the gated order of work, spec → plan → tasks → implement, with human approval at each gate. The raw notes became a full spec with open questions listed; two review rounds and the scope cuts followed; planning started only after the spec was locked at v1.0. Every later change is a new spec version.</td></tr>
-<tr><td><a href="../skills/planning-and-task-breakdown/SKILL.md"><code>planning-and-task-breakdown</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Turned the locked spec's P0 slice into <code>tasks/plan.md</code> and <code>tasks/todo.md</code>: 18 work items in 4 phases, each with acceptance criteria and a verification step, and 4 checkpoints that stop for a human review (<code>skills.md</code> entry 09).</td></tr>
+<tr><td><a href="../skills/planning-and-task-breakdown/SKILL.md"><code>planning-and-task-breakdown</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Turned the locked spec's P0 slice into an implementation plan and a task list: 18 work items in 4 phases, each with acceptance criteria and a verification step, and 4 checkpoints that stop for a human review (<code>skills.md</code> entry 09).</td></tr>
 <tr><td><code>claude-api</code> (<a href="../skills/README.md">notes</a>)</td><td>Bundled with Claude Code; not redistributed</td><td>Current Anthropic SDK reference before writing SDK code: model ids, typed structured output (<code>beta.messages.parse</code>), the refusal fallback, and streaming structured output, which answer streaming is built on (<code>skills.md</code> entry 18).</td></tr>
 </tbody></table></div>
 <p class="muted">Test-first development and incremental implementation were followed as part of this workflow; they were not invoked as separate skills.</p>

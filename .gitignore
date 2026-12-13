@@ -225,10 +225,16 @@ __marimo__/
 # ragapp
 /data/
 /experiments/
-/.claude/worktrees/
+/.claude/
 
 # evaluation reports (spec §8.3)
 /reports/
 
 # macOS Finder metadata
 .DS_Store
+
+# Working files that are not part of the product: implementation plan and task list,
+# the source requirements document, local graph output
+/tasks/
+/misc/
+graphify-out/

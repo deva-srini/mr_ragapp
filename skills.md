@@ -884,3 +884,19 @@ corrected by hand.
 - **Corrections / decisions:** Claude first answered that `ask` can't do follow-ups and pointed
   to `/chat`; the author asked for a CLI. One test failed on table wrapping in the narrow test
   terminal and was given a wider one.
+
+### 49. Raw spec linked; working files out of the repository — 2026-12-14
+
+- **Goal:** point readers to the product owner's original design notes and keep working files
+  out of the repository.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "can you also link the raw spec which I wrote first. Also add the tasks folder
+  and any other unwanted or ancillary to gitignore".
+- **AI output:** `docs/spec/rawspec.md` linked from the README and the solution overview;
+  `/tasks/`, `/misc/` (it held a second copy of the requirements `.docx`), the whole `/.claude/`
+  folder and `graphify-out/` ignored; `tasks/` and `misc/` untracked (local copies kept);
+  links into `tasks/` in the overview and `skills/README.md` replaced with plain text.
+- **Validation:** no link to `tasks/` left in the published docs; local files still present.
+- **Corrections / decisions:** earlier `skills.md` entries still mention `tasks/plan.md` and
+  `tasks/todo.md` as they were at the time; those files stay local. The untracked files remain
+  in earlier commits unless the history is rewritten.

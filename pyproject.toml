@@ -28,6 +28,7 @@ ingest = [
     "pypdf>=5.1",
     # Docling's layout model needs PyTorch; on Linux take the CPU-only build (see tool.uv below).
     "torch==2.15.0",
+    "torchvision==0.29.2",  # must come from the same build as torch (CPU on Linux)
 ]
 
 [dependency-groups]
@@ -89,3 +90,4 @@ explicit = true
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]

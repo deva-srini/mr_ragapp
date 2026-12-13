@@ -96,7 +96,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/readyz)" = "503"
           test "$(docker exec api stat -c %U /proc/1)" = "app"  # pid 1 is the server after exec
           test "$(stat -c %u "$RUNNER_TEMP/data")" = "1000"
-          test -f "$RUNNER_TEMP/data/app.db"
+          docker exec -u app api touch /data/.write-check  # the app user can write the volume
 
       - name: Container logs
         if: always()

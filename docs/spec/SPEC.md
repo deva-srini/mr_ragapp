@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.0
+Version: 2.1
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -206,11 +206,15 @@ needed, a subclass hold what is specific to one document.
 |---|---|---|
 | `IngestionPipeline` | `src/ingestion/pipeline.py` | The stages of §5.1 as overridable methods with generic defaults: page extraction, OCR, page clutter removal, page labels, side-notes, headings, paragraph merging, figures, chunking, metadata, embeddings, index, review |
 | `DocumentProfile` | `config/documents/<doc_id>.yaml`, model in `src/ingestion/profile.py` | Data only: title, source path, OCR mode (`force` or `auto` for PDFs with a text layer) and language, page-clutter patterns, page-label pattern, side-note zone, part/chapter/contents patterns, back-matter sections, caption pattern, indexable sections, chunking strategy and size |
-| Document subclass (optional) | `src/ingestion/documents/<doc_id>.py` | Behaviour a profile cannot express, e.g. correcting misread page labels or checking chapter titles against the contents page |
+| Document subclass (optional) | `src/ingestion/documents/<doc_id>.py` | Behaviour a profile cannot express. The book's subclass only normalises OCR variants of its figure captions ("FiG." → "FIG."); checking chapter titles against the contents page and correcting misread page labels are generic, driven by the profile |
 | Registry | `src/ingestion/documents/__init__.py` | `doc_id` → (pipeline class, profile). A document without a subclass uses `IngestionPipeline` |
 
-- **Generic fallback.** A profile with no heading rules uses Docling's own heading labels, so an
-  unknown PDF still gets a usable `heading_path`. Clutter rules default to none.
+- **Generic fallback.** A profile with no heading rules uses Docling's own heading labels: each
+  heading starts a `body` section (a new, indexable section kind), so an unknown PDF still gets
+  a usable `heading_path`. Clutter rules default to none; Docling's own page header and footer
+  detection still applies.
+- **Activation and rollback** are per document; `ingest activate` only accepts a version that was
+  approved before, so it can't be used to skip review.
 - **One Prefect flow per document,** named `ingest-<doc_id>`, created by a factory from the registry.
   The CLI and the triggers (§5.10) select the workflow by `doc_id`.
 - **Shared, not per document:** caches (keyed by content hash), the object store, `ingestion.db`
@@ -1078,3 +1082,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 1.2 | 2026-12-13 | `section` chunking implemented over the cleaned blocks instead of Docling's `HybridChunker` (cleaning happens after Docling) |
 | 1.3 | 2026-12-13 | Index snapshots are `.tar.gz` instead of `.tar.zst` (Python 3.12's tarfile has no zstd; the snapshot is ~3 MB) |
 | 2.0 | 2026-12-13 | Generic ingestion: one workflow per document from a base pipeline, YAML profile and optional subclass (§5.0, D-20); one index and active pointer per document, searched together (§5.7, §6.4, D-21). Book-specific cleaning rules move from code to the profile |
+| 2.1 | 2026-12-13 | §5.0 matches the implementation: `body` section kind for documents without chapter rules; what the book's subclass overrides; rollback only to approved versions |

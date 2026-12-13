@@ -162,6 +162,22 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 **Files:** `src/ingestion/{embed.py,index.py,review.py}`, `src/core/storage/chroma.py`, `tests/integration/test_index_snapshot.py`
 **Scope:** M
 
+### T9b: Per-document workflows and per-document indexes (spec v2.0, D-20, D-21)
+**Description:**
+- `DocumentProfile` (pydantic) + `config/documents/principles_of_public_health.yaml`: move every book-specific constant out of `clean.py`, `structure.py`, `ocr.py`, `figures.py` (clutter, page-label, part/chapter/contents and caption patterns, back matter, appendix heading, side-note and margin-box zones, OCR mode/language, chunk size).
+- `IngestionPipeline` base class (`pipeline.py`): today's `run_ingestion` stages as overridable methods with generic defaults; generic heading fallback from Docling heading labels.
+- `PrinciplesOfPublicHealthPipeline` subclass for behaviour a profile can't express (contents-title check, misread page-label correction).
+- Registry `doc_id` → (class, profile); Prefect flow factory `ingest-<doc_id>`; CLI `ingest run <doc_id>`, `ingest docs`, `ingest activate <doc_id>`.
+- Index per document: `index_version` = `<doc_id>--section-<run_id>`, collection named after `doc_id`, pointer `state/active/<doc_id>.json`; review/approve/reject per document.
+**Acceptance criteria:**
+- [ ] This book's `document.json` and `chunks/section.jsonl` are identical before and after the refactor (regression check; no API cost thanks to caches).
+- [ ] A second, differently laid-out test PDF ingests through the base pipeline with a minimal profile and gives non-empty, page-cited chunks.
+- [ ] Approving one document's run changes only that document's pointer.
+**Verification:** `uv run pytest -q` · regression diff of `document.json` / `section.jsonl` · real re-run left in `awaiting_review`
+**Dependencies:** T9
+**Files:** `src/ingestion/{pipeline.py,profile.py,flow.py,clean.py,structure.py,ocr.py,figures.py,review.py}`, `src/ingestion/documents/`, `config/documents/`, `src/core/storage/{chroma.py,snapshot.py}`, `src/core/cli.py`, tests
+**Scope:** L (one session; mostly moving constants, behaviour unchanged for this book)
+
 ### Checkpoint B
 - [ ] Full ingestion of the real PDF is approved. Chunk count, cost and timings are printed and recorded in `skills.md`.
 - [ ] Spot-check with the author: the chunks for pages 8, 33–36 and 40 read cleanly.
@@ -172,14 +188,14 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 
 ### T10: Retriever, rerank and index loader
 **Description:**
-- `Retriever` over the active local index: Cohere query embedding → Chroma top-20 → Cohere `rerank-v3.5` → top 6.
-- `IndexLoader` reads `active_index.json`, downloads and verifies the snapshot, opens it read-only and swaps it atomically. It polls every 60 s and is triggered by `/admin/reload`.
+- `Retriever` over all active document indexes: Cohere query embedding → Chroma top-20 per index → Cohere `rerank-v3.5` → top 6.
+- `IndexLoader` reads every `state/active/<doc_id>.json`, downloads and verifies each snapshot, opens it read-only and swaps it atomically. It polls every 60 s and is triggered by `/admin/reload`.
 - A debug command, `ragapp search "<q>"`, prints the ranked chunks.
 **Acceptance criteria:**
 - [ ] For the AQ1, AQ2 and AQ3 questions, the evidence pages from the golden set (8; 33–36; 8/52/54) appear in the top 6.
 - [ ] A swap during a query doesn't fail the query (tested with two fixture snapshots).
 **Verification:** `uv run pytest -q tests/unit/answer_engine/test_retrieve.py tests/integration/test_index_loader.py` · `ragapp search` on AQ1–AQ3
-**Dependencies:** T9
+**Dependencies:** T9b
 **Files:** `src/answer_engine/{retrieve.py,index_loader.py}`, `src/core/cli.py`, tests (2)
 **Scope:** M
 

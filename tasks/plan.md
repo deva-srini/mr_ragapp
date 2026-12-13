@@ -72,6 +72,7 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 - [x] T7 Figures: crop, caption, link, Sonnet description
 - [x] T8 `section` chunking + chunk schema + Sonnet metadata
 - [x] T9 Embeddings, index version, snapshot, review + activate
+- [ ] T9b Per-document workflows (base pipeline + profile + subclass) and per-document indexes — spec v2.0
 - [ ] **Checkpoint B**
 
 ### Phase 3 — Answer engine

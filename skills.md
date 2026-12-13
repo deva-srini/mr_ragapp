@@ -359,3 +359,38 @@ corrected by hand.
 - **Corrections / decisions:** snapshot format `.tar.gz` (no zstd in Python 3.12's tarfile) →
   spec v1.3. Run-table schema moved to `ingestion/runs.py` to avoid a flow ↔ review import
   cycle. The AI did not approve the index itself: approval is the author's call (Checkpoint B).
+
+### 21. Per-document ingestion workflows — assessment — 2026-12-13
+
+- **Goal:** assess what it takes to make ingestion generic, with one Prefect workflow per
+  document built from a base pipeline plus a per-document config and overrides.
+- **Tools / models:** Claude Code (Opus 5.5); code read of `ingestion/*` and `core/storage/*`.
+- **Key prompts:** "if I have a new document do I need to write code"; "one workflow per
+  document… Each workflow will inherit from the base class and option to override… assess and
+  tell me what needs to be done now".
+- **AI output:** assessment only, no code changed. The book-specific rules sit in
+  `clean.py` (page clutter, marker patterns), `structure.py` (chapter/part/contents patterns, back
+  matter, side-note zone, appendix heading) and `ocr.py`/`figures.py` (margin-box and caption
+  patterns). P0 also assumes one document: one Chroma collection (`pph`) and one active pointer.
+- **Corrections / decisions:** the author decided the design direction: one workflow per
+  document, a generic base pipeline, per-document config and overrides. Open for the author:
+  separate indexes per document (recommended) or one shared index, and whether to do this before
+  T10. Checkpoint B approval held until this is settled.
+
+### 22. Spec v2.0 — per-document workflows and indexes — 2026-12-13
+
+- **Goal:** record the generic-ingestion design in the spec before any code changes.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "decisions: 1) keep to one index per document 2) Do the refactor now. Okay
+  with the points to be deferred to V2".
+- **AI output:** SPEC v2.0 (major: architecture): new §5.0 (base pipeline, YAML profile,
+  optional subclass, registry, one Prefect flow per document, generic heading fallback); §5.3
+  rules move to the profile; §5.7 index per document (`<doc_id>--<strategy>-<run_id>`, collection
+  per `doc_id`, `state/active/<doc_id>.json`); §6.4 search all active indexes, one rerank;
+  commands, storage layout and project tree updated; D-20, D-21; three V2 items. New task T9b in
+  `tasks/`; T10 now depends on it.
+- **Validation:** manual read of the changed sections; no code yet.
+- **Corrections / decisions:** the author chose one index per document (over one shared index)
+  and refactoring now, before T10 (over finishing P0 first), both as Claude recommended; the
+  author accepted the V2 deferrals (automatic profiles, per-document event triggers, choosing
+  documents in the UI). The architecture docs are updated at Checkpoint D as already planned.

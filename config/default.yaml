@@ -26,3 +26,13 @@ limits:
   requests_per_day: 200
   daily_spend_usd: 5.0
   max_body_bytes: 4096
+
+guardrails:
+  max_input_chars: 1000
+  max_answer_chars: 4000  # answers aim at <= 250 words; far above that means something went wrong
+  input_timeout_s: 2.0    # input classifier fails open (rules still apply)
+  output_timeout_s: 2.0
+
+rewrite:
+  timeout_s: 1.5          # falls back to the raw query
+  history_turns: 4

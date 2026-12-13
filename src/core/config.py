@@ -45,6 +45,22 @@ class LimitSettings(BaseModel):
     max_body_bytes: int = 4096
 
 
+class GuardrailSettings(BaseModel):
+    """Input and output guardrails (spec §6.2, §6.8)."""
+
+    max_input_chars: int = 1000
+    max_answer_chars: int = 4000
+    input_timeout_s: float = 2.0  # classifier fails open after this
+    output_timeout_s: float = 2.0
+
+
+class RewriteSettings(BaseModel):
+    """Query understanding (spec §6.3)."""
+
+    timeout_s: float = 1.5  # falls back to the raw query after this
+    history_turns: int = 4  # a turn is one user message and the reply to it
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_nested_delimiter="__", extra="ignore")
 
@@ -55,6 +71,8 @@ class Settings(BaseSettings):
     models: ModelSettings = ModelSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
     limits: LimitSettings = LimitSettings()
+    guardrails: GuardrailSettings = GuardrailSettings()
+    rewrite: RewriteSettings = RewriteSettings()
 
     anthropic_api_key: SecretStr | None = None
     cohere_api_key: SecretStr | None = None

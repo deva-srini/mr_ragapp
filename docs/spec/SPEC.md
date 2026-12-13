@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.2
+Version: 2.3
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -294,7 +294,7 @@ Every strategy respects chapter boundaries and never splits a sentence. All are 
 | `semantic` | Semantic breakpoints | Split into sentences, embed each (Cohere), cut where cosine distance between neighbouring sentence windows (3 sentences) is above the 90th percentile; min 100 / max 512 tokens; never crosses a section heading |
 | `section_ctx` | Contextual | `section` + 1–2 sentence context header by Sonnet ("This chunk is from Chapter XIII, Care of the Eye and Ear, and explains…") prepended before embedding |
 
-Decision rule (pre-registered): highest Recall@5 on the retrieval golden subset; must not be worse than `section` on faithfulness in the end-to-end check; ties → lower mean tokens sent to the LLM. Winner set in `config/default.yaml` and recorded in `docs/experiments/E2-chunking.md`.
+Chunking is chosen together with the search type in one grid (E2, §9.3), pre-registered in [`docs/experiments/E2-chunking-and-search.md`](../experiments/E2-chunking-and-search.md): highest **quote recall@8** (share of golden evidence quotes present in the book's words sent to the model), configurations above 1.5× the current token budget excluded, statistical ties resolved towards the simpler option; must not be worse than `section` on faithfulness once generation exists. Winner set in `config/default.yaml`.
 
 ### 5.6 Chunk schema (contract with `answer_engine`)
 
@@ -495,7 +495,9 @@ Experiment E4 (§9) tunes the guardrail prompt on the security and routing golde
 
 ### 6.4 [3] Retrieve and reflect [R]
 
-Each round: local Chroma top-k 20 per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents, on the rebuilt embedded text) → top 8 (`retrieval.final_k`; 6 left an AQ3 evidence page at rank 8, T10) (for `hierarchical`, swap children for their parents after reranking).
+**Search type** (`retrieval.search`, chosen by E2): `dense` (Cohere vectors), `bm25` (keyword, Okapi BM25 built in-process from each document index; no extra dependency), `rrf` (reciprocal rank fusion of both) or `weighted` (`retrieval.dense_weight · dense + (1 − w) · bm25`, min-max normalised per query). The candidate pool size is `retrieval.top_k`.
+
+Each round: top-k candidates per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents, on the rebuilt embedded text) → top 8 (`retrieval.final_k`; 6 left an AQ3 evidence page at rank 8, T10) (for `hierarchical`, swap children for their parents after reranking).
 **Sufficiency check (Haiku)** → `{sufficient, missing, next_query}` — skipped when the top rerank score ≥ 0.80.
 If not sufficient and rounds < `max_reflection_rounds` (default **3**, config), retrieve with `next_query` and add new chunks (cap 10). Stop when sufficient, out of rounds, or a round adds nothing. The stop reason (`sufficient` | `exhausted`) feeds the confidence score.
 
@@ -752,8 +754,8 @@ items(run_id, turn_id, metric, value, retrieved_ids)   -- per turn, for paired c
 
 Each run also appends one JSON line to `experiments/runs.jsonl` (human-readable log).
 
-**Metrics (own code, `src/experiments/metrics.py`):** Recall@k, MRR@k, nDCG@k at page level against the
-golden `evidence` pages; chunk count, mean tokens per chunk, mean tokens sent to the LLM; latency; cost.
+**Metrics (own code, `src/experiments/metrics.py`):** quote recall@k against the golden `evidence`
+quotes (v2.3); Recall@k, MRR@k at page level against the evidence pages; chunk count, mean tokens per chunk, mean tokens sent to the LLM; latency; cost.
 
 **Comparison:** `ragapp exp compare <experiment>` prints arms × metrics with the best value in bold.
 `--vs <baseline>` runs a **paired bootstrap** (10,000 resamples over the same turns, NumPy) and prints
@@ -776,8 +778,8 @@ evaluation (§8) still uses the real conversation history.
 | Id | Question | Arms | Primary metric | Guard metrics |
 |---|---|---|---|---|
 | E1 | Which OCR engine / pre-processing? Is the VLM needed? | rapidocr, tesseract, easyocr, vlm-all, each ± 2× upscale; best-engine + VLM-on-flagged | CER vs Gutenberg text | s/page, heading recall, sidenote separation, figure recall |
-| E2 | Which chunking? | fixed, paragraph, section, hierarchical, semantic, section_ctx | Recall@5 | MRR, nDCG@10, faithfulness (end-to-end), tokens to LLM, ingestion cost |
-| E3 | Retrieval settings + confidence weights | top-k {10, 20, 40} × rerank on/off × final-k {4, 6, 8}; confidence weights | Context recall | Latency, answer correctness; confidence calibration (correctness by label) |
+| E2 | Which chunking and which search type (vector, keyword, hybrid and its weight)? **P0** | 6 chunkings × {dense, bm25, rrf, weighted 0.3/0.5/0.7} × pool {20, 40}, all reranked | Quote recall@8 | Page recall@8, MRR@8, pool recall before rerank, tokens to LLM, ingestion cost; faithfulness once T11 exists |
+| E3 | Remaining retrieval settings + confidence weights | final-k {4, 6, 8}; reflection rounds; confidence weights (search type and pool size moved to E2) | Context recall | Latency, answer correctness; confidence calibration (correctness by label) |
 | E4 | Haiku guardrail prompt | `guard_input` prompt variants (v1, v2, …) with / without few-shot examples | Block recall on attacks | False-block rate on 100 normal questions, p95 latency |
 | E5 | Prompt and model variants for generation | `answer.v1` vs later versions; Sonnet vs Haiku | Faithfulness | Tonality, correctness, latency, cost |
 
@@ -955,6 +957,7 @@ async def retrieve_with_reflection(
 | D-19 | Chroma local embedded mode everywhere; prod index shipped as a Tigris snapshot, API is read-only | approved |
 | D-20 | One ingestion workflow per document: generic base pipeline + YAML profile + optional subclass overrides | approved |
 | D-21 | One index per document with its own active pointer; the API searches all active indexes and reranks once | approved |
+| D-22 | Chunking and search type (incl. hybrid and its weight) chosen together by experiment E2 in P0 | approved |
 
 ---
 
@@ -1042,7 +1045,6 @@ async def retrieve_with_reflection(
 - Chroma server / Chroma Cloud — only if several writers or a much larger corpus need it.
 - Large-scale load testing and autoscaling.
 - Hosted Prefect server / Prefect Cloud with pause-and-resume UI.
-- Hybrid BM25 + vector search — revisit if E2/E3 miss Recall@5.
 - Multi-document management UI, and choosing which documents to search from the chat UI.
 - Generating a document profile automatically from a sample of pages.
 - Event-based triggers per document beyond the `incoming/<doc_id>.pdf` convention.
@@ -1070,7 +1072,7 @@ async def retrieve_with_reflection(
 
 ## 20. Build priority
 
-1. **P0 slice, end to end:** full OCR ingestion with the default engine + `section` chunking → local Chroma → `answer_question()` / `/ask` / `/chat` with Haiku guardrails, rewrite, retrieve + rerank, Sonnet generation, citations → chat UI → Fly deploy (API + snapshot) → smoke eval (§8.1, 5 conversations) passing → `outputs/acceptance_answers.json` → README + `skills.md`.
+1. **P0 slice, end to end:** full OCR ingestion with the default engine → experiment E2 (chunking × search type, §9.3) → local Chroma with the winning configuration → `answer_question()` / `/ask` / `/chat` with Haiku guardrails, rewrite, retrieve + rerank, Sonnet generation, citations → chat UI → Fly deploy (API + snapshot) → smoke eval (§8.1, 5 conversations) passing → `outputs/acceptance_answers.json` → README + `skills.md`.
 2. **P1, in order:** full golden set + eval gate (author-verified golden file) → experiments E1 (OCR) and E2 (chunking) → incremental update + review report → reflection loop + memory condensation → confidence/uncertainty → Langfuse traceability → event trigger → live evaluation → E3–E5.
 3. **P2:** Playwright smoke test, extra polish.
 
@@ -1094,3 +1096,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.0 | 2026-12-13 | Generic ingestion: one workflow per document from a base pipeline, YAML profile and optional subclass (§5.0, D-20); one index and active pointer per document, searched together (§5.7, §6.4, D-21). Book-specific cleaning rules move from code to the profile |
 | 2.1 | 2026-12-13 | §5.0 matches the implementation: `body` section kind for documents without chapter rules; what the book's subclass overrides; rollback only to approved versions |
 | 2.2 | 2026-12-13 | Chunk parts stored once: Chroma document = body (the book's words), embedded text rebuilt from parts, list metadata as JSON, figure captions and descriptions as separate fields; quotes checked only against the book's words; context format for generation; `final_k` 6 → 8 (§5.6, §6.4, §6.5) |
+| 2.3 | 2026-12-13 | Experiment E2 moved into P0 and widened to a grid of chunking × search type: hybrid search (BM25 + vectors, RRF or weighted) is a candidate now instead of V2; primary metric quote recall@8 (page recall rewards long chunks); E3 keeps the remaining retrieval settings (§5.5, §6.4, §9, §18, §20, D-22) |

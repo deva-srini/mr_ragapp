@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 1.3
+Version: 2.0
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -37,10 +37,10 @@ in a chat UI and get answers that are **grounded in the book**, with supporting 
 ### 1.2 Assumptions
 
 1. Users chat in English only. Non-English input gets a polite "English only" reply. [R]
-2. Users cannot upload documents. The knowledge base is this one book. [R]
+2. Users cannot upload documents. V1 ships with one book in the knowledge base; adding a document is an operator task (§5.0). [R]
 3. No authentication. Users are anonymous; chat sessions belong to a browser, not a person. [R]
 4. Built for small-scale concurrency (target: 10 concurrent users) on **one** API machine. Larger scale needs separate load testing and tuning. [R]
-5. The data model supports several documents (`doc_id`) so a second book does not need a rewrite.
+5. Ingestion is generic: each document has its own profile and workflow, and its own index (§5.0, §5.7). A second book needs a profile, not a rewrite.
 6. The book is public domain, so page images and text may be stored in cloud services.
 
 ### 1.3 Core requirements (P0 checklist) [CR]
@@ -95,7 +95,7 @@ Build order: `core` → `ingestion` → `answer_engine` → `evaluation` → `ex
 Module ids use `snake_case` so they match the package names in `src/` (§12).
 
 Interfaces (owned by the provider):
-- `ingestion` → `answer_engine`: chunk schema (§5.6) and `state/active_index.json` (§5.7).
+- `ingestion` → `answer_engine`: chunk schema (§5.6) and the per-document pointers `state/active/<doc_id>.json` (§5.7).
 - `answer_engine` → `chat_ui`, `evaluation`: HTTP API (§6.9) and `answer_question()`.
 - `evaluation` → `experiments`: evaluator functions that return metric dicts.
 
@@ -152,12 +152,13 @@ uv run pytest -q --cov=src --cov-report=term-missing
 uv run pytest -q -m live                   # opt-in, hits real APIs
 
 # ingestion
-uv run ragapp ingest run --source raw/principles_of_public_health.pdf            # full
-uv run ragapp ingest run --source tigris://incoming/principles_of_public_health.pdf --incremental
+uv run ragapp ingest docs                                       # registered documents and their active index
+uv run ragapp ingest run principles_of_public_health            # full; source from the document profile
+uv run ragapp ingest run principles_of_public_health --source tigris://incoming/principles_of_public_health.pdf --incremental
 uv run ragapp ingest review <run_id>        # print / open the change report (every update stops here)
 uv run ragapp ingest approve <run_id>       # activate the staged index
 uv run ragapp ingest reject  <run_id> --reason "..."
-uv run ragapp ingest activate --index-version <v>    # manual switch / rollback
+uv run ragapp ingest activate <doc_id> --index-version <v>    # manual switch / rollback
 uv run ragapp metrics show --run <run_id|latest>
 
 # experiments (SQLite, no extra library)
@@ -193,7 +194,32 @@ fly machine run <image> --app ragapp-jobs --rm --vm-size performance-4x \
 
 ## 5. Module: `ingestion`
 
-A Prefect 3 flow. Tasks are plain functions, so the flow runs from the CLI with no Prefect server.
+A Prefect 3 flow per document. Tasks are plain functions, so the flow runs from the CLI with no Prefect server.
+
+### 5.0 Per-document workflows [D-20]
+
+Every document gets its **own ingestion workflow**, built from a generic base pipeline plus a
+document profile. The pipeline holds everything that works for any PDF; the profile and, when
+needed, a subclass hold what is specific to one document.
+
+| Part | Where | Holds |
+|---|---|---|
+| `IngestionPipeline` | `src/ingestion/pipeline.py` | The stages of §5.1 as overridable methods with generic defaults: page extraction, OCR, page clutter removal, page labels, side-notes, headings, paragraph merging, figures, chunking, metadata, embeddings, index, review |
+| `DocumentProfile` | `config/documents/<doc_id>.yaml`, model in `src/ingestion/profile.py` | Data only: title, source path, OCR mode (`force` or `auto` for PDFs with a text layer) and language, page-clutter patterns, page-label pattern, side-note zone, part/chapter/contents patterns, back-matter sections, caption pattern, indexable sections, chunking strategy and size |
+| Document subclass (optional) | `src/ingestion/documents/<doc_id>.py` | Behaviour a profile cannot express, e.g. correcting misread page labels or checking chapter titles against the contents page |
+| Registry | `src/ingestion/documents/__init__.py` | `doc_id` → (pipeline class, profile). A document without a subclass uses `IngestionPipeline` |
+
+- **Generic fallback.** A profile with no heading rules uses Docling's own heading labels, so an
+  unknown PDF still gets a usable `heading_path`. Clutter rules default to none.
+- **One Prefect flow per document,** named `ingest-<doc_id>`, created by a factory from the registry.
+  The CLI and the triggers (§5.10) select the workflow by `doc_id`.
+- **Shared, not per document:** caches (keyed by content hash), the object store, `ingestion.db`
+  (runs carry `doc_id`), models and prompts.
+- **Adding a document:** write `config/documents/<doc_id>.yaml`, register it, run
+  `ragapp ingest run <doc_id>`, review `document.md`, approve. Add a subclass only if the output
+  shows a rule the profile cannot express.
+- **Test for genericity:** a second, differently laid-out test PDF runs through the generic
+  pipeline with a minimal profile.
 
 ### 5.1 Flow
 
@@ -235,11 +261,12 @@ seconds/page. Decision rule: lowest CER among arms with ≤ 5 s/page on a perfor
 
 ### 5.3 Cleaning and structure [CR]
 
-- **Header/footer:** drop the top and bottom bands detected as page header/footer by layout, and any line matching the browser header (`^\d{1,2}/\d{1,2}/\d{2},.*Principles of Public Health`) or footer (`gutenberg\.org/.*\d+/123$`). Unit-tested on all 123 pages.
-- **Printed page labels:** margin tokens like `[57]` set `printed_page` for the blocks that follow; they are removed from the text.
+- **Header/footer:** drop the top and bottom bands detected as page header/footer by layout, and any line matching the profile's clutter patterns. For this book: the browser header (`^\d{1,2}/\d{1,2}/\d{2},.*Principles of Public Health`) and footer (`gutenberg\.org/.*\d+/123$`). Unit-tested on all 123 pages.
+- **Printed page labels:** tokens matching the profile's page-label pattern (here `[57]`) set `printed_page` for the blocks that follow; they are removed from the text.
 - **Side-notes:** boxed margin notes become `sidenote` blocks attached to the paragraph beside them; never merged into paragraph text.
 - **Text repair:** rejoin hyphenated breaks, join soft line breaks inside a paragraph, normalise whitespace, quotes and ligatures. Dictionary-checked fixes only.
-- **Hierarchy:** `book → chapter → section → paragraph`, from Docling headings, checked against the table of contents parsed from the TOC pages.
+- **Hierarchy:** `book → chapter → section → paragraph`, from the profile's heading patterns (or Docling heading labels when it has none), checked against the table of contents when the profile has a contents pattern.
+- All rules in this section that name this book's layout live in its profile (§5.0), not in the pipeline code.
 - **Outputs:** `ParsedPage { pdf_page, blocks[], figures[], quality, ocr_engine, parser: "ocr"|"vlm" }`; `Block { block_id, type: heading|paragraph|sidenote|caption|list, text, pdf_page, printed_page, heading_path, content_hash }`; document-level `document.md` (with `<!-- page:N -->` markers) and `document.json`.
 - **Citations use the PDF page number** (1–123, what a reader can open in the PDF); the printed page label is also returned. [D-9]
 
@@ -296,13 +323,15 @@ Parents of the `hierarchical` strategy live in a sibling collection `<collection
 Chroma runs **embedded** (`chromadb.PersistentClient(path=...)`) everywhere — no Chroma server, no Chroma Cloud.
 
 - **Local dev / experiments:** `data/chroma/<index_version>/` on disk; ingestion and the API read the same folder.
+- **One index per document** [D-21]. `index_version` = `<doc_id>--<strategy>-<run_id>`; each index folder holds one collection named after the `doc_id` (plus `<doc_id>__parents` for the hierarchical strategy). Each document is reviewed, activated and rolled back on its own, so a change to one book never touches another's index.
 - **Prod:** the ingestion job and the API are different Fly machines and can't share a disk, so the index travels as a **snapshot**:
-  1. Ingestion builds the new index in a fresh local folder `chroma/<index_version>/` (one collection `pph`, plus `pph__parents` for the hierarchical strategy). For incremental runs it first downloads the active snapshot so reused chunks (and their embeddings) are copied, not recomputed.
+  1. Ingestion builds the new index in a fresh local folder `chroma/<index_version>/`. For incremental runs it first downloads the active snapshot so reused chunks (and their embeddings) are copied, not recomputed.
   2. The folder is packed as `indexes/<index_version>.tar.gz` (+ sha256) and uploaded to Tigris. The book is small (a few MB of vectors), so this takes seconds.
-  3. On **approval** (§5.9), `state/active_index.json` is updated to point at the snapshot.
-  4. The API checks the pointer every 60 s (or on `POST /admin/reload`), downloads + verifies the snapshot to its volume, opens it read-only, and swaps it in atomically. In-flight requests finish on the old index.
+  3. On **approval** (§5.9), the document's pointer `state/active/<doc_id>.json` is updated to point at the snapshot.
+  4. The API checks the pointers every 60 s (or on `POST /admin/reload`), downloads + verifies the snapshot to its volume, opens it read-only, and swaps it in atomically. In-flight requests finish on the old index.
 - The API only reads; only ingestion writes. That's the safe way to use embedded Chroma (no concurrent writers).
-- The last 3 snapshots are kept in Tigris; rollback = `ragapp ingest activate --index-version <old>`.
+- The last 3 snapshots per document are kept in Tigris; rollback = `ragapp ingest activate <doc_id> --index-version <old>`.
+- The API opens every active index and searches them together (§6.4).
 - Query latency drops to a few ms (in-process, no network hop).
 
 ### 5.8 Change detection — yes, per page, then per block [R]
@@ -394,7 +423,7 @@ parsed/<doc_id>/<doc_version>/document.{md,json}
 parsed/<doc_id>/<doc_version>/pages/<pdf_page>.{json,png}
 parsed/<doc_id>/<doc_version>/figures/<figure_id>.png
 indexes/<index_version>.tar.gz (+ .sha256)  # Chroma snapshots
-state/active_index.json
+state/active/<doc_id>.json                     # one pointer per document
 state/ingestion.db | state/evaluation.db       # [D-6]
 state/locks/<job>.lock
 reports/ingestion/<run_id>/index.html
@@ -454,7 +483,7 @@ Experiment E4 (§9) tunes the guardrail prompt on the security and routing golde
 
 ### 6.4 [3] Retrieve and reflect [R]
 
-Each round: local Chroma top-k 20 per (sub-)query → merge, de-duplicate → Cohere rerank → top 6 (for `hierarchical`, swap children for their parents after reranking).
+Each round: local Chroma top-k 20 per (sub-)query **in each active document index** → merge, de-duplicate → Cohere rerank (one rerank over all documents) → top 6 (for `hierarchical`, swap children for their parents after reranking).
 **Sufficiency check (Haiku)** → `{sufficient, missing, next_query}` — skipped when the top rerank score ≥ 0.80.
 If not sufficient and rounds < `max_reflection_rounds` (default **3**, config), retrieve with `next_query` and add new chunks (cap 10). Stop when sufficient, out of rounds, or a round adds nothing. The stop reason (`sufficient` | `exhausted`) feeds the confidence score.
 
@@ -787,7 +816,8 @@ ragapp/
 ├── src/
 │   ├── core/                  # config.py, cli.py (typer root "ragapp"), storage/ (object_store, sqlite, chroma + snapshot),
 │   │                          # metrics.py, tracing.py, models.py
-│   ├── ingestion/             # flow.py, pages.py, ocr.py, vlm.py, clean.py, figures.py, diff.py,
+│   ├── ingestion/             # pipeline.py (base), profile.py, documents/ (registry + per-document subclasses),
+│   │                          # flow.py (Prefect flow factory), pages.py, ocr.py, vlm.py, clean.py, structure.py, figures.py, diff.py,
 │   │                          # chunking/ (fixed, paragraph, section, hierarchical, semantic, section_ctx),
 │   │                          # enrich.py, embed.py, review.py, report.py, triggers.py
 │   ├── answer_engine/         # __init__.py (answer_question), api.py, pipeline.py, guardrails/, rewrite.py,
@@ -796,7 +826,7 @@ ragapp/
 │   └── experiments/           # runner.py, tracking.py (SQLite), metrics.py, bootstrap.py, arms/ (ocr, chunking, retrieval, guardrails, prompts)
 ├── web/                       # index.html, app.css, app.js
 ├── prompts/                   # answer.v1.md, rewrite.v1.md, sufficiency.v1.md, ...
-├── config/                    # default.yaml, dev.yaml, prod.yaml, experiments/*.yaml
+├── config/                    # default.yaml, dev.yaml, prod.yaml, documents/<doc_id>.yaml, experiments/*.yaml
 ├── eval/                      # golden/golden.v1.yaml, golden/normal_questions.v1.yaml (P1), thresholds.yaml
 ├── tests/
 │   ├── unit/                  # mirrors src/
@@ -909,6 +939,8 @@ async def retrieve_with_reflection(
 | D-17 | Human review required for every knowledge update: staged → approve/reject, with an HTML change report | approved |
 | D-18 | Gutenberg HTML used only as OCR ground truth, never ingested | approved |
 | D-19 | Chroma local embedded mode everywhere; prod index shipped as a Tigris snapshot, API is read-only | approved |
+| D-20 | One ingestion workflow per document: generic base pipeline + YAML profile + optional subclass overrides | approved |
+| D-21 | One index per document with its own active pointer; the API searches all active indexes and reranks once | approved |
 
 ---
 
@@ -997,7 +1029,9 @@ async def retrieve_with_reflection(
 - Large-scale load testing and autoscaling.
 - Hosted Prefect server / Prefect Cloud with pause-and-resume UI.
 - Hybrid BM25 + vector search — revisit if E2/E3 miss Recall@5.
-- Multi-document management UI.
+- Multi-document management UI, and choosing which documents to search from the chat UI.
+- Generating a document profile automatically from a sample of pages.
+- Event-based triggers per document beyond the `incoming/<doc_id>.pdf` convention.
 - Playwright e2e beyond one smoke test.
 
 ---
@@ -1043,3 +1077,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 1.1 | 2026-12-13 | Link to the architecture overview (`docs/architecture.md`, `docs/architecture.html`) from §2 and the project tree |
 | 1.2 | 2026-12-13 | `section` chunking implemented over the cleaned blocks instead of Docling's `HybridChunker` (cleaning happens after Docling) |
 | 1.3 | 2026-12-13 | Index snapshots are `.tar.gz` instead of `.tar.zst` (Python 3.12's tarfile has no zstd; the snapshot is ~3 MB) |
+| 2.0 | 2026-12-13 | Generic ingestion: one workflow per document from a base pipeline, YAML profile and optional subclass (§5.0, D-20); one index and active pointer per document, searched together (§5.7, §6.4, D-21). Book-specific cleaning rules move from code to the profile |

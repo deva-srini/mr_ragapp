@@ -147,6 +147,7 @@ class Chunk(BaseModel):
     chapter_title: str | None = None
     section: str | None = None
     heading_path: str
+    context: str = ""  # `section_ctx` only: a model-written line placing the chunk in the book
     sidenotes: list[str] = []
     figure_ids: list[str] = []
     figure_captions: list[str] = []  # printed in the book
@@ -169,6 +170,8 @@ class Chunk(BaseModel):
                 [self.heading_path, *self.figure_captions, *self.figure_descriptions]
             )
         parts = [self.heading_path]
+        if self.context:
+            parts.append(self.context)
         if self.sidenotes:
             parts.append("Side-notes: " + "; ".join(self.sidenotes))
         parts.append(self.body)

@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.7
+Version: 2.8
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -58,7 +58,7 @@ in a chat UI and get answers that are **grounded in the book**, with supporting 
 | CR9 | Deployed chatbot with public URL showing answers and evidence | Fly.io |
 | CR10 (optional) | Confidence / answer-quality score and how correctness is checked | `confidence` field, §6.7 |
 | CR11 (optional) | Highlight uncertainty | `uncertainty` field + UI badge |
-| CR12 (optional) | Tracking, monitoring, end-to-end traceability | Langfuse, §10 (implemented, not only described) |
+| CR12 (optional) | Tracking, monitoring, end-to-end traceability | Built: request ids, `trace_id` per answer, JSON request logs, `request_metrics`, spend from token usage, run and experiment records with `index_version`, prompt and model ids. Langfuse tracing (§10) is described, not built yet (P1) |
 
 ### 1.4 Source document facts (measured 2026-12-13 on `raw/principles_of_public_health.pdf`)
 
@@ -117,7 +117,7 @@ Interfaces (owned by the provider):
 | Answer generation | Claude Sonnet `claude-sonnet-5-5` [R][D-3] | |
 | Query rewrite, sufficiency check, memory condensation, guardrails | Claude Haiku 4.5 `claude-haiku-4-5-20251001` | |
 | Guardrails | Rules + Claude Haiku 4.5 classifier, on input and output [D-4] | §6.2 |
-| Agent framework | Pydantic AI [R] | |
+| LLM calls | Anthropic Python SDK directly, typed structured outputs (`messages.parse` / `stream` with `output_format`); Pydantic AI was planned but not needed [R] | |
 | API | FastAPI + Uvicorn [R] | |
 | Workflow engine | **Prefect 3** [R] (approved) | |
 | Experiment tracking | **SQLite `experiments.db` + `ragapp exp compare` (rich tables)**; no tracking or metrics library [D-14] | §9 |
@@ -125,8 +125,8 @@ Interfaces (owned by the provider):
 | Object storage | Fly.io Tigris (S3 API) [R][D-15] | Challenged in §11.1, kept |
 | Relational store | SQLite, one file per component [R][D-6] | |
 | Observability | Langfuse Cloud [R] | |
-| Evaluation | RAGAS + Pydantic AI judges [R] | |
-| Judge models | Claude Opus `claude-opus-5-5` + one OpenAI model (Q2) [R] | |
+| Evaluation | P0: own code checks + an Opus judge with itemised verdicts (`src/evaluation/`); RAGAS metrics and a second (OpenAI) judge are P1 [R] | §8 |
+| Judge models | Claude Opus `claude-opus-5-5` (P0); one OpenAI model as a second opinion (P1, Q2) [R] | |
 | Console output / CLI | `rich`, `typer` | |
 | UI | Plain HTML + CSS + vanilla JS served by FastAPI [R] | |
 | Compute | Fly.io [R] | |
@@ -1126,3 +1126,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.5 | 2026-12-13 | Author decisions: live retrieval switches to `hierarchical` chunks + hybrid (0.7 vector / 0.3 BM25) + pool 20 (best E2 score; overrides the tie rule, D-23); answers stream over SSE (`/chat/stream`, moved from V2, D-24); experiment log `docs/experiments/README.md` (§5.6, §6.1, §6.4, §6.9, §18) |
 | 2.6 | 2026-12-13 | API details settled in T13: extra keys in `supporting_chunks`, session and chunk response shapes, 404 for unknown sessions, spend cap as a `daily_limit` reply, images served through the API instead of signed redirects, spend metered from reported token usage (§6.9, §6.10) |
 | 2.7 | 2026-12-13 | AQ3 kept as a documented limitation; its gate thresholds relaxed to faithfulness ≥ 0.85 and key points ≥ 0.6, just below the measured level (author decision; `eval/thresholds.yaml` `acceptance_overrides`) (§8.3) |
+| 2.8 | 2026-12-13 | Tech stack and CR12 match what was built: Anthropic SDK instead of Pydantic AI; own judge in P0 with RAGAS and a second judge in P1; traceability items built vs Langfuse described only (§1.3, §3) |

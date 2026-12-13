@@ -662,3 +662,19 @@ corrected by hand.
   extra (pyright and test collection fail without it), at the cost of large PyTorch downloads.
   Open for the author: read-only Tigris key for GitHub, deploy-token scope (spec says
   `ragapp-jobs`), required reviewer on the `production` environment, CPU-only torch for CI.
+
+### 37. Checkpoint C approved; CPU-only PyTorch for Linux — 2026-12-13
+
+- **Goal:** close Checkpoint C and settle the deploy/CI questions.
+- **Tools / models:** Claude Code (Opus 5.5); uv.
+- **Key prompts:** "you can take checkpoint C as approved. Lets go with next steps. You can reuse
+  the same key for tigris for github. Yes every prod deployment should wait for human approval.
+  By switching to cpu only for pytorch will it take more time for the tests to run?"
+- **AI output:** `torch==2.15.0` in the `ingest` extra with a `pytorch-cpu` index for Linux only
+  (`[tool.uv.sources]`); relocked: all NVIDIA/triton packages removed from `uv.lock`.
+- **Validation:** local (macOS) environment unchanged (`torch 2.15.0`), 220 unit tests pass.
+- **Corrections / decisions:** the author approved Checkpoint C (streamed first text p50 3.6 s;
+  complete answer p50 9.9 s accepted); reuse the app's Tigris key for GitHub; every production
+  deploy waits for a human approval (GitHub environment `production` with a required reviewer).
+  Claude answered that CPU-only PyTorch doesn't slow tests (runners have no GPU) and only cuts
+  the download.

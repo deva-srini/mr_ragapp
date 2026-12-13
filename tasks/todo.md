@@ -242,10 +242,10 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 **Files:** `src/answer_engine/{api.py,sessions.py,limits.py}`, `tests/integration/test_api.py`
 **Scope:** M
 
-### Checkpoint C
-- [ ] Locally, `/ask` answers AQ1–AQ3 with verified citations. C13 declines; C15 blocks. *(AQ1–AQ3 and an injection block checked by Claude; awaiting the author's check)*
+### Checkpoint C — approved by the author (2026-12-13)
+- [x] Locally, `/ask` answers AQ1–AQ3 with verified citations. C13 declines; C15 blocks. *(approved by the author)*
 - [x] p50 latency for AQ1–AQ3 is measured and written down (target ≤ 6 s): first streamed text p50 3.6 s, complete answer p50 9.9 s (experiment log C10).
-- [ ] Review with the author.
+- [x] Review with the author (approved; full answer p50 9.9 s accepted with streaming).
 
 ---
 

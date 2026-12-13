@@ -26,6 +26,8 @@ ingest = [
     "docling-slim[convert-core,feat-ocr-rapidocr-onnx,format-pdf,models-local]==2.158.0",
     "prefect>=3.1,<4",
     "pypdf>=5.1",
+    # Docling's layout model needs PyTorch; on Linux take the CPU-only build (see tool.uv below).
+    "torch==2.15.0",
 ]
 
 [dependency-groups]
@@ -77,3 +79,13 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = ["live: hits real external APIs; opt-in with -m live"]
 addopts = "-m 'not live'"
+
+# Linux (CI, Fly) has no GPU here: the CPU-only PyTorch wheels avoid ~2-3 GB of CUDA libraries.
+# macOS keeps the regular PyPI wheels.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]

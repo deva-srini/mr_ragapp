@@ -15,14 +15,15 @@ longer than `MAX_QUOTE_WORDS` is cut to its first words rather than dropped.
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import anthropic
 from pydantic import BaseModel, Field
 
 from answer_engine.retrieve import RetrievedChunk
+from answer_engine.streaming import AnswerTextExtractor, StreamSink
 from core.llm import FALLBACK_BETA
 from core.models import Chunk
 from core.prompts import Prompt
@@ -58,6 +59,14 @@ class AnswerModel(Protocol):
         self, question: str, context: str, feedback: str | None = None
     ) -> GeneratedAnswer | None:
         """A typed answer, or None when the model declined (refusal)."""
+        ...
+
+
+class StreamingAnswerModel(AnswerModel, Protocol):
+    def stream(
+        self, question: str, context: str, feedback: str | None, on_text: Callable[[str], None]
+    ) -> GeneratedAnswer | None:
+        """Like `generate`, calling `on_text` with pieces of the answer text as they arrive."""
         ...
 
 
@@ -261,14 +270,20 @@ class AnswerGenerator:
         self.model = model
         self.max_attempts = max_attempts
 
-    def generate(self, question: str, chunks: Sequence[RetrievedChunk]) -> GenerationResult:
+    def generate(
+        self, question: str, chunks: Sequence[RetrievedChunk], sink: StreamSink | None = None
+    ) -> GenerationResult:
+        """With a `sink` (and a model that can stream), the answer text is streamed to it; a
+        retry first tells the sink to discard what it has shown."""
         if not chunks:
             return GenerationResult(_declined(NOTHING_FOUND_ANSWER), [], "not_covered", 0)
         context = build_context(chunks)
         feedback: str | None = None
         rejected: list[RejectedCitation] = []
         for attempt in range(1, self.max_attempts + 1):
-            draft = self.model.generate(question, context, feedback)
+            if sink is not None and attempt > 1:
+                sink.reset()
+            draft = self._draft(question, context, feedback, sink)
             if draft is None:
                 return _fallback(attempt, rejected)
             if not draft.answerable:
@@ -284,6 +299,14 @@ class AnswerGenerator:
                 )
             feedback = _retry_feedback(draft, failed)
         return _fallback(self.max_attempts, rejected)
+
+    def _draft(
+        self, question: str, context: str, feedback: str | None, sink: StreamSink | None
+    ) -> GeneratedAnswer | None:
+        stream = getattr(self.model, "stream", None)
+        if sink is None or stream is None:
+            return self.model.generate(question, context, feedback)
+        return stream(question, context, feedback, sink.text)
 
 
 def _declined(text: str, uncertainty: str | None = None) -> GeneratedAnswer:
@@ -331,22 +354,38 @@ class ClaudeAnswerModel:
         self.effort: Literal["low", "medium", "high"] = effort
         self.max_tokens = max_tokens
 
-    def generate(
-        self, question: str, context: str, feedback: str | None = None
-    ) -> GeneratedAnswer | None:
+    def _request(self, question: str, context: str, feedback: str | None) -> dict[str, Any]:
         content = f"<excerpts>\n{context}\n</excerpts>\n\nQuestion: {question}"
         if feedback:
             content += f"\n\n{feedback}"
-        response = self.client.beta.messages.parse(
-            model=self.model,
-            max_tokens=self.max_tokens,
-            system=self.prompt.text,
-            messages=[{"role": "user", "content": content}],
-            output_format=GeneratedAnswer,
-            output_config={"effort": self.effort},
-            betas=[FALLBACK_BETA],
-            fallbacks="default",
-        )
+        return {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            "system": self.prompt.text,
+            "messages": [{"role": "user", "content": content}],
+            "output_format": GeneratedAnswer,
+            "output_config": {"effort": self.effort},
+            "betas": [FALLBACK_BETA],
+            "fallbacks": "default",
+        }
+
+    def generate(
+        self, question: str, context: str, feedback: str | None = None
+    ) -> GeneratedAnswer | None:
+        response = self.client.beta.messages.parse(**self._request(question, context, feedback))
         if response.stop_reason == "refusal" or response.parsed_output is None:
             return None
         return response.parsed_output
+
+    def stream(
+        self, question: str, context: str, feedback: str | None, on_text: Callable[[str], None]
+    ) -> GeneratedAnswer | None:
+        extractor = AnswerTextExtractor()
+        with self.client.beta.messages.stream(**self._request(question, context, feedback)) as s:
+            for piece in s.text_stream:
+                if text := extractor.feed(piece):
+                    on_text(text)
+            message = s.get_final_message()
+        if message.stop_reason == "refusal" or message.parsed_output is None:
+            return None
+        return message.parsed_output

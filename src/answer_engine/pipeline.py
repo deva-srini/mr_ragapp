@@ -34,6 +34,7 @@ from answer_engine.guardrails import (
 )
 from answer_engine.retrieve import IndexSource, RetrievedChunk, retriever_from_settings
 from answer_engine.rewrite import ChatTurn, ClaudeQueryRewriter, QueryRewriter
+from answer_engine.streaming import StreamSink
 from core.config import GuardrailSettings, RewriteSettings, Settings, load_settings
 from core.llm import client_from_settings
 from core.prompts import load_prompt
@@ -94,14 +95,22 @@ class AnswerPipeline:
         self.guards = guards
 
     def answer(
-        self, question: str, history: Sequence[ChatTurn] = (), memory: str | None = None
+        self,
+        question: str,
+        history: Sequence[ChatTurn] = (),
+        memory: str | None = None,
+        sink: StreamSink | None = None,
     ) -> AnswerResponse:
+        """The full answer. With a `sink`, progress stages and the answer text are streamed to
+        it as well; the returned response is still the authoritative final answer."""
         trace_id = uuid.uuid4().hex
         started = time.perf_counter()
         guards = self.guards
 
         query, extra_queries = question, ()
         if guards:  # [1] input guardrail ∥ [2] query rewrite
+            if sink:
+                sink.status("checking")
             guarded = understand_and_guard(
                 question,
                 history,
@@ -118,9 +127,13 @@ class AnswerPipeline:
             extra_queries = tuple(q for q in guarded.rewrite.queries if q != query)
         understood_at = time.perf_counter()
 
+        if sink:
+            sink.status("searching")
         chunks = self.retriever.retrieve(query, extra_queries)  # [3]
         retrieved_at = time.perf_counter()
-        result = self.generator.generate(query, chunks)  # [4] generate + verify citations
+        if sink:
+            sink.status("writing")
+        result = self.generator.generate(query, chunks, sink)  # [4] generate + verify citations
         generated_at = time.perf_counter()
 
         response = respond(question, result, trace_id)

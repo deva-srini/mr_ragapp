@@ -16,6 +16,7 @@ paired bootstrap) is in spec §9.2.
 | C5 | 2026-12-13 | Do answers keep their key quotes? (T11) | 40-word quote limit: drop vs shorten | Dropping lost AQ1's key 53-word quote | Shorten matched quotes to 40 words + "…" (lead; spec v2.4) | `skills.md` #28 |
 | C6 | 2026-12-13 | Is end-to-end latency within the ≤ 6 s target? | Full pipeline on AQ1–AQ3 | 9.4, 9.8, 12.0 s; Sonnet generation is the largest share | Stream answers (moved from V2) (author) | spec v2.5, `skills.md` #31 |
 | C7 | 2026-12-13 | Does the production retrieval path reproduce E2's leader? | Live code (Chroma HNSW + in-memory BM25, weighted 0.7, pool 20, rerank, parents) on the staged index `…hierarchical-20261213131746-6eadad`, 57 golden turns | Quote recall@8 0.955, 4,316 tokens — identical to E2; retrieval p50 0.74 s, max 2.8 s | Implementation accepted; index awaits the author's approval (lead) | `skills.md` #32 |
+| C8 | 2026-12-13 | How fast does a streamed answer start? | AQ1 through the full pipeline with streaming, staged hierarchical index | Stages at 0 / 1.8 / 2.6 s (checking, searching, writing); first answer text at 4.0 s; verified answer complete at 8.1 s (was 9.4 s with nothing shown before) | Keep streaming as the chat default (lead) | `skills.md` #33 |
 
 ## Planned
 

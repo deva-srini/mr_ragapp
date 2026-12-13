@@ -5,20 +5,11 @@ import base64
 import anthropic
 from anthropic.types.beta import BetaContentBlockParam
 
-from core.config import Settings
+from core.llm import FALLBACK_BETA
 from core.models import Chunk
 from core.prompts import Prompt
 from ingestion.enrich import ChunkMetadata
 from ingestion.figures import FigureDescription
-
-# Server-side refusal fallback: if a safety classifier declines, the API retries on a fallback
-# model inside the same call instead of failing the ingestion run.
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
-
-
-def client_from_settings(settings: Settings) -> anthropic.Anthropic:
-    key = settings.anthropic_api_key
-    return anthropic.Anthropic(api_key=key.get_secret_value() if key else None)
 
 
 class ClaudeFigureDescriber:

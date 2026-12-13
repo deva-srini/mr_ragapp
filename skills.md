@@ -643,3 +643,22 @@ corrected by hand.
   PDF and printed page, heading path, verified quote, cited figures inline); no console errors.
 - **Corrections / decisions:** the ≤ 6 s target holds for the first text but not for the full
   answer; left for the author at Checkpoint C.
+
+### 36. T16 preparation and T17 CI (sub-agent) — 2026-12-13
+
+- **Goal:** get the image, production config and CI/CD ready without any outward-facing action.
+- **Tools / models:** Opus 5.5 sub-agent in a worktree; read-only `fly config validate`.
+- **Key prompts:** lead's brief: "image with prompts/config/web, fix root-owned /data with a
+  privilege-dropping entrypoint, config/prod.yaml, ci.yml, deploy.yml gated on the smoke eval,
+  docs/deploy.md … no fly/gh changes, no push".
+- **AI output:** `Dockerfile` (adds the missing `prompts/`, code read-only for `app`),
+  `deploy/entrypoint.sh` (chown `/data` then `setpriv` to `app`), `config/prod.yaml`,
+  `deploy/fly.api.toml` (`/readyz` machine check), `.github/workflows/{ci,deploy}.yml` (checks →
+  smoke eval → deploy → `/readyz` poll), `scripts/publish_index.py` (uploads a verified snapshot,
+  never moves the live pointer), `docs/deploy.md`.
+- **Validation:** ruff, pyright, pytest pass; YAML/TOML parse; `fly config validate` OK; prod
+  settings load. Not done: the Docker build (no local daemon) — covered by the CI `image` job.
+- **Corrections / decisions:** found `prompts/` missing from the image; CI needs the `ingest`
+  extra (pyright and test collection fail without it), at the cost of large PyTorch downloads.
+  Open for the author: read-only Tigris key for GitHub, deploy-token scope (spec says
+  `ragapp-jobs`), required reviewer on the `production` environment, CPU-only torch for CI.

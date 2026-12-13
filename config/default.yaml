@@ -34,5 +34,5 @@ guardrails:
   output_timeout_s: 2.0
 
 rewrite:
-  timeout_s: 1.5          # falls back to the raw query
+  timeout_s: 2.5          # falls back to the raw query (1.5 s cut off most follow-up rewrites)
   history_turns: 4

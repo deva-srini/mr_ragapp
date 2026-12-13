@@ -57,7 +57,7 @@ class GuardrailSettings(BaseModel):
 class RewriteSettings(BaseModel):
     """Query understanding (spec §6.3)."""
 
-    timeout_s: float = 1.5  # falls back to the raw query after this
+    timeout_s: float = 2.5  # falls back to the raw query after this (1.5 s was too tight, T12)
     history_turns: int = 4  # a turn is one user message and the reply to it
 
 

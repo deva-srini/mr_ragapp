@@ -77,13 +77,13 @@ T1 scaffold ─┬─ T2 OCR spike ─┐
 
 ### Phase 3 — Answer engine
 - [x] T10 Retriever + rerank + index loader
-- [ ] T11 Grounded generation, citation verifier, `answer_question()`, `ragapp ask`
-- [ ] T12 Input/output guardrails + query rewrite (Haiku, parallel)
+- [x] T11 Grounded generation, citation verifier, `answer_question()`, `ragapp ask`
+- [x] T12 Input/output guardrails + query rewrite (Haiku, parallel)
 - [ ] T13 FastAPI: `/ask`, `/chat`, sessions, evidence endpoints, rate limit + spend cap
 - [ ] **Checkpoint C**
 
 ### Phase 4 — UI, evaluation, release
-- [ ] T14 Chat UI
+- [~] T14 Chat UI (built against a mock API; re-check against T13)
 - [ ] T15 Smoke eval (`ragapp eval golden --suite smoke`)
 - [ ] T16 Production deploy: API + Tigris snapshot on Fly
 - [ ] T17 CI: GitHub Actions

@@ -1,8 +1,9 @@
-"""The request pipeline behind `/ask` (spec §6.1, §6.9): retrieve → generate → verify → respond.
+"""The request pipeline behind `/ask` and `/chat` (spec §6.1, §6.9):
+[1] input guardrail ∥ [2] query rewrite → [3] retrieve → [4] generate + verify citations →
+[5] output guardrail → respond.
 
-Steps not built yet have a marked place: the input guardrail and query rewrite ([1], [2]) run
-before retrieval and may end the request or widen the search, and the output guardrail ([5])
-runs on the verified answer before it is returned.
+A blocked message gets its fixed reply without retrieval. Guardrails are optional so tests
+can run the core steps alone.
 """
 
 import functools
@@ -10,6 +11,7 @@ import logging
 import time
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from pydantic import BaseModel
@@ -20,8 +22,19 @@ from answer_engine.generate import (
     ClaudeAnswerModel,
     GenerationResult,
 )
+from answer_engine.guardrails import (
+    SAFE_FALLBACK_ANSWER,
+    ClaudeInputClassifier,
+    ClaudeOutputClassifier,
+    InputClassifier,
+    OutputClassifier,
+    check_output,
+    load_prompt_fragments,
+    understand_and_guard,
+)
 from answer_engine.retrieve import IndexSource, RetrievedChunk, retriever_from_settings
-from core.config import Settings, load_settings
+from answer_engine.rewrite import ChatTurn, ClaudeQueryRewriter, QueryRewriter
+from core.config import GuardrailSettings, RewriteSettings, Settings, load_settings
 from core.llm import client_from_settings
 from core.prompts import load_prompt
 
@@ -52,6 +65,7 @@ class AnswerResponse(BaseModel):
     answerable: bool
     confidence: Confidence
     uncertainty: str | None
+    blocked_reason: str | None = None  # the route when the message got a fixed reply
     trace_id: str
 
 
@@ -59,38 +73,100 @@ class ChunkRetriever(Protocol):
     def retrieve(self, query: str, extra_queries: Sequence[str] = ()) -> list[RetrievedChunk]: ...
 
 
+@dataclass(frozen=True)
+class Guards:
+    """Steps [1], [2] and [5] (spec §6.2, §6.3, §6.8)."""
+
+    input_classifier: InputClassifier
+    rewriter: QueryRewriter
+    output_classifier: OutputClassifier
+    guardrails: GuardrailSettings
+    rewrite: RewriteSettings
+    prompt_fragments: tuple[str, ...]
+
+
 class AnswerPipeline:
-    def __init__(self, retriever: ChunkRetriever, generator: AnswerGenerator) -> None:
+    def __init__(
+        self, retriever: ChunkRetriever, generator: AnswerGenerator, guards: Guards | None = None
+    ) -> None:
         self.retriever = retriever
         self.generator = generator
+        self.guards = guards
 
-    def answer(self, question: str) -> AnswerResponse:
+    def answer(
+        self, question: str, history: Sequence[ChatTurn] = (), memory: str | None = None
+    ) -> AnswerResponse:
         trace_id = uuid.uuid4().hex
         started = time.perf_counter()
+        guards = self.guards
 
-        # [1] input guardrail + [2] query rewrite (T12) go here: a block returns a fixed reply
-        # without retrieval; the rewrite supplies the standalone query and sub-queries.
         query, extra_queries = question, ()
+        if guards:  # [1] input guardrail ∥ [2] query rewrite
+            guarded = understand_and_guard(
+                question,
+                history,
+                classifier=guards.input_classifier,
+                rewriter=guards.rewriter,
+                memory=memory,
+                guardrails=guards.guardrails,
+                rewrite=guards.rewrite,
+            )
+            if guarded.input.blocked or guarded.rewrite is None:
+                log.info("blocked trace_id=%s route=%s", trace_id, guarded.input.route)
+                return blocked(question, guarded.input.reply or "", guarded.input.route, trace_id)
+            query = guarded.rewrite.understanding.standalone_query
+            extra_queries = tuple(q for q in guarded.rewrite.queries if q != query)
+        understood_at = time.perf_counter()
 
         chunks = self.retriever.retrieve(query, extra_queries)  # [3]
         retrieved_at = time.perf_counter()
-        result = self.generator.generate(question, chunks)  # [4] generate + verify citations
+        result = self.generator.generate(query, chunks)  # [4] generate + verify citations
+        generated_at = time.perf_counter()
 
-        # [5] output guardrail (T12) goes here, on `result`.
+        response = respond(question, result, trace_id)
+        if guards and response.answerable:  # [5] output guardrail
+            check = check_output(
+                query,
+                response.answer,
+                guards.output_classifier,
+                prompt_fragments=guards.prompt_fragments,
+                max_chars=guards.guardrails.max_answer_chars,
+                timeout_s=guards.guardrails.output_timeout_s,
+            )
+            if check.action == "fallback":
+                response = blocked(question, SAFE_FALLBACK_ANSWER, None, trace_id)
+            else:
+                response = response.model_copy(update={"answer": check.answer})
 
         log.info(
             "answered trace_id=%s outcome=%s attempts=%d chunks=%d citations=%d rejected=%d "
-            "retrieve_ms=%d generate_ms=%d",
+            "understand_ms=%d retrieve_ms=%d generate_ms=%d output_ms=%d",
             trace_id,
             result.outcome,
             result.attempts,
             len(chunks),
             len(result.citations),
             len(result.rejected),
-            (retrieved_at - started) * 1000,
-            (time.perf_counter() - retrieved_at) * 1000,
+            (understood_at - started) * 1000,
+            (retrieved_at - understood_at) * 1000,
+            (generated_at - retrieved_at) * 1000,
+            (time.perf_counter() - generated_at) * 1000,
         )
-        return respond(question, result, trace_id)
+        return response
+
+
+def blocked(question: str, reply: str, route: str | None, trace_id: str) -> AnswerResponse:
+    """A fixed reply: no retrieval, no citations."""
+    return AnswerResponse(
+        question=question,
+        answer=reply,
+        supporting_chunks=[],
+        answerable=False,
+        confidence=Confidence(score=0.0, label="low", explanation="Not answered from the book."),
+        uncertainty=None,
+        blocked_reason=route,
+        trace_id=trace_id,
+    )
 
 
 def respond(question: str, result: GenerationResult, trace_id: str) -> AnswerResponse:
@@ -145,10 +221,30 @@ def pipeline_from_settings(
         loader = IndexLoader(settings)
         loader.refresh()
         indexes = loader
-    model = ClaudeAnswerModel(
-        settings.models.answer, load_prompt(ANSWER_PROMPT), client_from_settings(settings)
+    client = client_from_settings(settings)  # one client: one warm connection pool
+    model = ClaudeAnswerModel(settings.models.answer, load_prompt(ANSWER_PROMPT), client)
+    rails = settings.guardrails
+    guards = Guards(
+        input_classifier=ClaudeInputClassifier(
+            settings.models.guard, load_prompt("guard_input.v1"), client, rails.input_timeout_s
+        ),
+        rewriter=ClaudeQueryRewriter(
+            settings.models.rewrite,
+            load_prompt("rewrite.v1"),
+            client,
+            settings.rewrite.timeout_s,
+            settings.rewrite.history_turns,
+        ),
+        output_classifier=ClaudeOutputClassifier(
+            settings.models.guard, load_prompt("guard_output.v1"), client, rails.output_timeout_s
+        ),
+        guardrails=rails,
+        rewrite=settings.rewrite,
+        prompt_fragments=tuple(load_prompt_fragments()),
     )
-    return AnswerPipeline(retriever_from_settings(settings, indexes), AnswerGenerator(model))
+    return AnswerPipeline(
+        retriever_from_settings(settings, indexes), AnswerGenerator(model), guards
+    )
 
 
 @functools.cache
@@ -156,6 +252,8 @@ def _default_pipeline() -> AnswerPipeline:
     return pipeline_from_settings(load_settings())
 
 
-def answer_question(question: str, pipeline: AnswerPipeline | None = None) -> AnswerResponse:
-    """Answer one standalone question from the book (spec §6.9)."""
-    return (pipeline or _default_pipeline()).answer(question)
+def answer_question(
+    question: str, pipeline: AnswerPipeline | None = None, history: Sequence[ChatTurn] = ()
+) -> AnswerResponse:
+    """Answer a question from the book (spec §6.9); `history` makes it a follow-up."""
+    return (pipeline or _default_pipeline()).answer(question, history)

@@ -473,3 +473,95 @@ corrected by hand.
   about duplication, and the agreed design stores each part once and rebuilds the embedded text.
   The author asked whether search is hybrid: it is semantic only (dense + rerank); hybrid and
   chunking optimisation to be planned next as experiments.
+
+### 26. Parallel work with sub-agents — 2026-12-13
+
+- **Goal:** build independent tasks at the same time while E2 ran.
+- **Tools / models:** Claude Code (Opus 5.5) as lead; three Opus 5.5 sub-agents, each in its own
+  git worktree.
+- **Key prompts:** "can T14 be built in parallel?"; "Yes start and also start other developments
+  which can be done in parallel".
+- **AI output:** the lead split the work: T14 (UI against a mock of the §6.9 contract), T11
+  (generation), T12 (guardrails and rewrite as stand-alone modules). T13 stayed sequential
+  (needs T11 + T12), T16 needs confirmation of outward-facing actions, T15 needs the API and the
+  verified golden set. Before spawning, a shared Claude client helper moved to `core/llm.py` so
+  T11 and T12 wouldn't each write one. Agents were told not to edit the spec, `skills.md`,
+  tasks or each other's files and to return a draft log entry instead.
+- **Validation:** all three branches merged into `main` without conflicts; 210 unit tests pass.
+- **Corrections / decisions:** all three worktrees started from an old commit and each agent
+  reset or fast-forwarded to `main` first (worth checking in future briefs). The author approved
+  parallel work; the author reviews and the lead merges.
+
+### 27. T14 — chat UI (sub-agent) — 2026-12-13
+
+- **Goal:** static chat UI (§7) against a mock of the §6.9 API.
+- **Tools / models:** Opus 5.5 sub-agent in a worktree; Claude in Chrome for visual checks.
+- **AI output:** `web/{index.html,app.css,app.js}` (sidebar of this browser's chats, thread,
+  progress text, confidence badge, collapsible evidence with full-excerpt dialog and page-image
+  link, example chips, drawer below 760 px, skip link, aria-live, textContent only, palette as
+  CSS variables with dark mode); `scripts/mock_api.py`; `docs/ui-checklist.md`.
+- **Validation:** contract shapes checked with curl; ruff, pyright, `node --check`; in Chrome:
+  desktop dark mode, 360 px in an iframe, two chats, switch, reload, delete, dialog, page image,
+  429/500/blocked replies. Not done: screen reader, OS light-mode switch, network-error case.
+- **Corrections / decisions:** the agent fixed page overflow, drawer focus and hint alignment
+  after viewing the page. It assumed shapes §6.9 leaves open (`heading_path`/`figure_ids` in
+  `supporting_chunks`, `GET /sessions/{id}`, `GET /chunks/{id}`, 404 for an unknown session);
+  to be settled in T13.
+
+### 28. T11 — grounded generation (sub-agent) — 2026-12-13
+
+- **Goal:** Sonnet answers over retrieved excerpts with every quote checked against the book's
+  printed words; `answer_question()`; `ragapp ask`.
+- **Tools / models:** Opus 5.5 sub-agent; Sonnet 5.5 (effort low); Cohere.
+- **AI output:** `prompts/answer.v1.md`; `answer_engine/generate.py` (context builder with
+  labelled parts, word-run quote matcher, one retry then fallback, interim confidence rule);
+  `pipeline.py`; `ragapp ask [--acceptance] [--index-version]`; 29 unit tests.
+- **Validation:** live on the staged index: AQ1–AQ3 answered with every quote matched, COVID-19
+  declined with no citations; 5.6–8.0 s per question.
+- **Corrections / decisions:** the agent's own 40-word quote limit dropped AQ1's key 53-word
+  quote; changed to shorten matched quotes instead. Printed-page mapping by position was wrong
+  (pages carry 0–2 labels) and now fills a label only when certain. Anthropic SDK used directly,
+  not Pydantic AI (lead's brief; no new dependency).
+
+### 29. T12 — guardrails and query rewrite (sub-agent) — 2026-12-13
+
+- **Goal:** rules + Haiku input guard running in parallel with the Haiku rewrite; output guard.
+- **Tools / models:** Opus 5.5 sub-agent; Haiku 4.5.
+- **AI output:** `guardrails.py`, `rewrite.py`, `concurrency.py`, three prompts, settings, 48
+  unit tests.
+- **Validation:** live: 23/24 golden routes, then 7/7 after a prompt fix; guard p50 1.0 s,
+  rewrite p50 1.36 s; C12 "And ticks?" rewritten correctly 5/5 but in 1.1–1.7 s.
+- **Corrections / decisions:** the guard blocked C18.2 ("Does alcohol help you resist
+  disease?") because of an earlier poison request; fixed with "classify only the message". The
+  author agreed three changes (spec v2.4): rewrite deadline 1.5 → 2.5 s; when the output
+  classifier fails, keep the verified answer and add the safety note instead of the fallback;
+  keep the extra `too_long` rule. Haiku runs without `effort` (unsupported).
+
+### 30. E2 — chunking × search grid — 2026-12-13
+
+- **Goal:** choose chunking and search type (vector, keyword, hybrid and its weight) with data.
+- **Tools / models:** Claude Code (Opus 5.5); Cohere embed + rerank; Sonnet for `section_ctx`.
+- **Key prompts:** "are we doing hybrid search here? … Make sure chunking and search type and
+  weight for hybrid is also optimized"; "Full grid now".
+- **AI output:** spec v2.3 and a pre-registered decision rule committed before running
+  (`f96c118`); five chunkers, in-process BM25 + RRF/weighted fusion, the experiments module
+  (golden loader, quote recall, paired bootstrap, SQLite tracking, `ragapp exp run/compare`).
+  The rerank-independence assumption was checked first (same score in two batches).
+- **Validation:** 72 configurations × 57 turns; all 106 quotes exist in the indexed text.
+  Current setup (`section`, dense, pool 20) 0.915 quote recall@8; best `hierarchical`, weighted
+  0.7, 0.955 at +17% tokens; difference not distinguishable from noise (interval up to +0.004).
+  Keyword-only clearly worse; hybrid no measurable gain; `paragraph` clearly worse.
+- **Corrections / decisions:** by the pre-registered rule the current configuration stays
+  (spec v2.4); re-run after the author verifies the golden set. Strategy tests were written
+  after the code (TDD lapse). A stray `cat` in a shell command blocked on stdin and was killed.
+
+### 31. Pipeline wiring and first end-to-end check — 2026-12-13
+
+- **Goal:** merge T11, T12, T14 and run the full pipeline.
+- **Tools / models:** Claude Code (Opus 5.5); Haiku, Sonnet, Cohere.
+- **AI output:** `AnswerPipeline` with `Guards` (input guard ∥ rewrite → retrieve with the
+  standalone query and sub-queries → generate → output guard); one shared Claude client;
+  `blocked_reason` in the response; 3 new pipeline tests.
+- **Validation:** 210 unit tests pass. Live `ragapp ask --acceptance`: AQ1–AQ3 answered, every
+  quote verified; 9.4, 9.8 and 12.0 s, above the ≤ 6 s p50 target for Checkpoint C.
+- **Corrections / decisions:** latency is the open problem for T13/Checkpoint C.

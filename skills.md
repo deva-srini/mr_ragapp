@@ -272,3 +272,28 @@ corrected by hand.
   from the defining modules; ruff B008 relaxed for `typer.Option` (Typer's own pattern). Steps
   are plain functions timed by the metrics collector; Prefect tasks with retries come with the
   API-calling stages (T7–T9).
+
+### 17. T6 — cleaning and book structure — 2026-12-13
+
+- **Goal:** turn raw OCR layout items into a clean, structured book: chapters, side-notes,
+  printed page numbers, figures, paragraphs.
+- **Tools / models:** Claude Code (Opus 5.5); RapidOCR (direct API) for boxed side-notes.
+- **Key prompts:** "go ahead with t19 and phase 2".
+- **AI output:** `ingestion/clean.py` (furniture, page markers incl. misreads and inline ones,
+  caption casing, hyphenation and compound hyphens from the book's own vocabulary, border
+  characters, run-together words), `ingestion/structure.py` (parts, 33 chapters checked
+  against the TOC, appendix/back matter, side-notes attached by vertical overlap, paragraphs
+  merged across pages and re-joined when reading order slips around figures, Markdown
+  export), `Block`/`Chapter`/`CleanDocument` models, structure stage in the flow; fixtures
+  with the OCR of all 123 pages.
+- **Validation:** 87 tests pass, incl. structure tests over the whole book (chapter pages and
+  titles, no furniture or markers, side-notes attached, AQ1 paragraph whole, printed pages
+  monotonic, index not indexable); chapters 6 and 11 read by eye in `document.md`.
+- **Corrections / decisions:** profiling the full book found problems the 6-page spike had
+  not: Docling merges text across page breaks (a side-note on p. 24 swallowed a p. 25
+  paragraph) — fixed by splitting items per page with Docling's character ranges; 11 boxed
+  side-notes read as pictures — fixed by OCR-ing small margin boxes. A one-off OCR misread can
+  sit in the book-derived vocabulary, so words count as known only at ≥ 2 occurrences. Index,
+  TOC, front matter, teacher notes and end-of-chapter "Questions" are kept in the document but
+  not indexed (they would crowd out real answers). Some cleaning tests were written alongside
+  the code rather than strictly before it.

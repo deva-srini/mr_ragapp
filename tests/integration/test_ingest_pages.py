@@ -77,3 +77,26 @@ def test_run_and_metrics_are_recorded(ingested: tuple[Settings, str]) -> None:
     assert run["doc_version"]
     assert {"source", "pages", "ocr"} <= stages
     assert json.loads(run["summary"])["pages_total"] == 5
+
+
+def test_boxed_margin_note_is_read_as_text_not_kept_as_picture(
+    ingested: tuple[Settings, str],
+) -> None:
+    settings, _ = ingested
+    eye_chapter = load_pages(settings)[3]  # PDF page 40: "The loss of sight" is a dashed box
+
+    texts = [i.text for i in eye_chapter.items if i.label == "text"]
+    assert "The loss of sight" in texts
+    assert sum(1 for i in eye_chapter.items if i.label == "picture") == 2
+
+
+def test_clean_document_is_stored(ingested: tuple[Settings, str]) -> None:
+    from core.models import CleanDocument
+
+    settings, _ = ingested
+    store = LocalObjectStore(settings.data_dir / "bucket")
+    doc_key = next(k for k in store.list("parsed/") if k.endswith("/document.json"))
+
+    document = CleanDocument.model_validate_json(store.get_bytes(doc_key))
+    assert any("three principal ways" in b.text for b in document.blocks)
+    assert store.exists(doc_key.replace("document.json", "document.md"))

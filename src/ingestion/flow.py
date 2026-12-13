@@ -15,6 +15,7 @@ from core.storage.object_store import ObjectStore, make_object_store
 from core.storage.sqlite import connect
 from ingestion import ocr
 from ingestion.pages import doc_id_from_path, doc_version_of, extract_page_images
+from ingestion.structure import build_document, to_markdown
 
 INGESTION_DDL = (
     """
@@ -72,12 +73,27 @@ def run_ingestion(source: Path, settings: Settings | None = None) -> str:
             sum(1 for p in pages for i in p.items if i.label == "picture"),
             stage="ocr",
         )
+
+        with metrics.timer("structure"):
+            document = build_document(pages)
+            store.put_bytes(f"{prefix}/document.json", document.model_dump_json().encode())
+            store.put_bytes(f"{prefix}/document.md", to_markdown(document).encode())
+        metrics.record("chapters", len(document.chapters), stage="structure")
+        metrics.record("blocks", len(document.blocks), stage="structure")
+        metrics.record(
+            "sidenotes", sum(len(b.sidenotes) for b in document.blocks), stage="structure"
+        )
+        metrics.record(
+            "indexable_blocks", sum(1 for b in document.blocks if b.indexable), stage="structure"
+        )
         status = "succeeded"
     finally:
         summary = {
             "pages_total": metrics.total("pages_total", "pages"),
             "layout_items": metrics.total("layout_items", "ocr"),
             "pictures": metrics.total("pictures", "ocr"),
+            "chapters": metrics.total("chapters", "structure"),
+            "blocks": metrics.total("blocks", "structure"),
         }
         with connect(db_path, INGESTION_DDL) as conn:
             conn.execute(

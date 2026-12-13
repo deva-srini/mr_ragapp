@@ -113,9 +113,9 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 - Build the chapter/section hierarchy and check it against the TOC.
 - Output blocks with `content_hash`, plus `document.md`.
 **Acceptance criteria:**
-- [ ] A test over all 123 cleaned pages finds no header/footer text, URL, `n/123` counter or `[n]` marker inside block text.
-- [ ] All 33 chapters from the TOC appear as headings with the right PDF start pages (e.g. Chapter XIII at p. 40).
-- [ ] On page 40, "The loss of sight" is a `sidenote` block, not part of the paragraph.
+- [x] A test over all 123 cleaned pages finds no header/footer text, URL, `n/123` counter or `[n]` marker inside block text.
+- [x] All 33 chapters from the TOC appear as headings with the right PDF start pages (e.g. Chapter XIII at p. 40).
+- [x] On page 40, "The loss of sight" is a side-note attached to its paragraph, not part of the paragraph text.
 **Verification:** `uv run pytest -q tests/unit/ingestion/test_clean.py` (uses stored OCR output of all pages as a fixture)
 **Dependencies:** T5
 **Files:** `src/ingestion/clean.py`, `src/ingestion/structure.py`, `tests/unit/ingestion/test_clean.py`, `tests/fixtures/ocr_pages/`

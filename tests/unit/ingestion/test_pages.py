@@ -35,3 +35,38 @@ def test_extracts_one_embedded_jpeg_per_page() -> None:
     assert [p.pdf_page for p in pages] == [1, 2, 3, 4, 5]
     assert all(p.jpeg[:2] == b"\xff\xd8" for p in pages)  # JPEG magic bytes
     assert (pages[0].width, pages[0].height) == (991, 1403)
+
+
+@pytest.mark.parametrize(
+    ("left", "width", "height", "expected"),
+    [
+        (809, 119, 29, True),  # "The loss of sight", PDF page 40
+        (800, 134, 42, True),  # two-line boxed note
+        (139, 153, 264, False),  # figure in the text column
+        (809, 119, 120, False),  # tall item in the margin: a real picture
+    ],
+)
+def test_margin_note_shape(left: float, width: float, height: float, expected: bool) -> None:
+    from core.models import BBox
+    from ingestion.ocr import is_margin_note_box
+
+    box = BBox(left=left, top=100, right=left + width, bottom=100 + height)
+    assert is_margin_note_box(box, page_width=991) is expected
+
+
+def test_items_spanning_pages_are_split_by_character_range() -> None:
+    from ingestion.ocr import split_by_provenance
+
+    text = "(7) By disease in the cow small, but it is there"
+    pieces = split_by_provenance(text, [(24, "box24", (0, 25)), (25, "box25", (26, len(text)))])
+
+    assert pieces == [
+        (24, "box24", "(7) By disease in the cow"),
+        (25, "box25", "small, but it is there"),
+    ]
+
+
+def test_single_page_item_keeps_its_text() -> None:
+    from ingestion.ocr import split_by_provenance
+
+    assert split_by_provenance("whole", [(3, "b", (0, 0))]) == [(3, "b", "whole")]

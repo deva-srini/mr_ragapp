@@ -194,3 +194,20 @@ corrected by hand.
   RapidOCR. Found 5 handling gaps (boxed side-note read as a picture, glued `[n]` markers,
   box-border characters, caption casing, unreliable TOC numbers), assigned to T6. Scale 2.0
   dropped (no gain). T3 ran in parallel in a separate worktree.
+
+### 13. T3 — walking-skeleton deploy to Fly — 2026-12-13
+
+- **Goal:** get the public URL live early with a minimal API.
+- **Tools / models:** Claude Code (Opus 5.5) — run as a parallel sub-agent in its own git
+  worktree while T2 ran; flyctl (remote builder).
+- **Key prompts:** "if possible do T2 and T3 in parallel"; "for fly you can use the fly command".
+- **AI output:** `create_app()` with `/healthz` + static placeholder page, `ragapp serve`,
+  multi-stage uv `Dockerfile` (non-root, no Docling), `.dockerignore`, `deploy/fly.api.toml`
+  (fra, 1 GB volume, health check); Fly app `ragapp-api` deployed.
+- **Validation:** tests written first (10 pass), ruff/pyright clean; `curl` on
+  https://ragapp-api.fly.dev/healthz → 200 `{"status":"ok"}`, `/` → 200 HTML; checked again
+  after merging into main.
+- **Corrections / decisions:** local `docker run` skipped (Docker daemon not running); the
+  volume at `/data` is root-owned and must be made writable for the app user before `app.db`
+  moves there (added to T16). Placeholder page used the fallback palette because the
+  `CLAUDE.md` visual-style edit was not yet committed.

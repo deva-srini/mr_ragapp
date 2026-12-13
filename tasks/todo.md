@@ -38,8 +38,8 @@ Plan: `tasks/plan.md` · Spec: `docs/spec/SPEC.md` v1.0
 ### T3: Walking-skeleton deploy to Fly
 **Description:** Minimal FastAPI app with `/healthz` and a placeholder `index.html`, the Dockerfile (multi-stage, uv, non-root) and `deploy/fly.api.toml` (region `fra`, 1 GB volume). Deployed to `ragapp-api`.
 **Acceptance criteria:**
-- [ ] `docker build` succeeds and `docker run … serve` answers `/healthz` locally.
-- [ ] The public HTTPS URL returns `/healthz` 200 and the placeholder page.
+- [x] `docker build` succeeds (Fly remote build, 54 MB image; local Docker wasn't running, so the local `docker run` check was skipped).
+- [x] The public HTTPS URL returns `/healthz` 200 and the placeholder page: https://ragapp-api.fly.dev
 **Verification:** `curl https://<app>.fly.dev/healthz`
 **Dependencies:** T1. The author needs to be logged in with `fly auth login`; Claude runs the `fly` commands (`fly apps create`, `fly volumes create`, `fly deploy`).
 **Files:** `src/answer_engine/api.py`, `web/index.html`, `Dockerfile`, `deploy/fly.api.toml`
@@ -268,7 +268,7 @@ Follows the `CLAUDE.md` writing rules. It's written from the spec now and update
 **Description:**
 - Claude creates the Tigris bucket with `fly storage create -a ragapp-api`, which sets the `AWS_*` and `BUCKET_NAME` secrets on the app. It then sets the remaining secrets from `.env` with `fly secrets import`, piped so the values never appear in the chat.
 - Upload the approved snapshot from the local run.
-- Deploy the API. It loads the snapshot on start into its volume.
+- Make the `/data` volume writable by the non-root `app` user (it is root-owned after T3), then deploy the API. It loads the snapshot on start into its volume.
 - `min_machines_running = 1` while the app is under review.
 **Acceptance criteria:**
 - [ ] On the public URL, the chat UI answers AQ1–AQ3 with evidence, and `/readyz` is 200.

@@ -225,3 +225,4 @@ __marimo__/
 # ragapp
 /data/
 /experiments/
+/.claude/worktrees/

@@ -3,49 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Public Health Knowledge Assistant</title>
-  <style>
-    :root {
-      --mr-navy: #0F1E32;
-      --mr-blue: #3350B8;
-      --mr-grey: #878F99;
-      --bg: #FFFFFF;
-      --text: var(--mr-navy);
-      --muted: #5E6670;
-      --accent: var(--mr-blue);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0F1E32;
-        --text: #F2F4F7;
-        --muted: #B8BEC6;
-        --accent: #8EA2EC;
-      }
-    }
-    * { box-sizing: border-box; border-radius: 0; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      background: var(--bg);
-      color: var(--text);
-      font: 18px/1.5 Arial, Helvetica, sans-serif;
-    }
-    main { max-width: 640px; }
-    h1 { font-weight: 300; font-size: 2.25rem; line-height: 1.2; margin: 0 0 0.5em; }
-    .rule { width: 64px; height: 4px; background: var(--accent); margin-bottom: 1.5rem; }
-    p { color: var(--muted); margin: 0; }
-  </style>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
-  <main>
-    <div class="rule" aria-hidden="true"></div>
-    <h1>Public Health Knowledge Assistant</h1>
-    <p>Coming soon: ask questions about <em>Principles of Public Health</em> and get answers
-      grounded in the book, with the pages they come from.</p>
-  </main>
+  <a class="skip-link" href="#question">Skip to the question box</a>
+
+  <div class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Chats">
+      <div class="sidebar-head">
+        <button type="button" id="new-chat" class="btn btn-primary">New chat</button>
+        <button type="button" id="close-sidebar" class="btn btn-quiet mobile-only"
+                aria-label="Close the chat list">Close</button>
+      </div>
+      <h2 class="sidebar-title">Your chats</h2>
+      <p class="sidebar-note">Kept in this browser only.</p>
+      <ul id="session-list" class="session-list"></ul>
+      <p id="session-empty" class="sidebar-note">No chats yet.</p>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button type="button" id="open-sidebar" class="btn btn-quiet mobile-only"
+                aria-controls="sidebar" aria-expanded="false">Chats</button>
+        <h1 class="app-title">Public Health Knowledge Assistant</h1>
+      </header>
+
+      <section id="thread" class="thread" aria-label="Conversation" tabindex="-1"></section>
+
+      <div class="composer-wrap">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <form id="composer" class="composer">
+          <label for="question" class="visually-hidden">Your question about the book</label>
+          <textarea id="question" name="question" rows="2" maxlength="1000"
+                    placeholder="Ask a question about Principles of Public Health"
+                    aria-describedby="composer-hint" required></textarea>
+          <button type="submit" id="send" class="btn btn-primary">Ask</button>
+        </form>
+        <p id="composer-hint" class="hint">Enter to send, Shift+Enter for a new line.</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Announces new answers to screen readers without reading the whole evidence list. -->
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <dialog id="chunk-dialog" class="chunk-dialog" aria-labelledby="chunk-dialog-title">
+    <div class="dialog-head">
+      <h2 id="chunk-dialog-title" class="dialog-title">Excerpt</h2>
+      <button type="button" id="chunk-dialog-close" class="btn btn-quiet">Close</button>
+    </div>
+    <div id="chunk-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <template id="examples-template">
+    <div class="empty">
+      <div class="rule" aria-hidden="true"></div>
+      <h2 class="empty-title">Ask about <em>Principles of Public Health</em></h2>
+      <p class="empty-text">Answers come from the book only, with the passages and page numbers
+        they are based on. The book is from 1910, so some advice differs from today's.</p>
+      <p class="empty-label" id="examples-label">Try one of these:</p>
+      <ul class="examples" aria-labelledby="examples-label">
+        <li><button type="button" class="chip">What are the main ways to fight disease germs according to the book?</button></li>
+        <li><button type="button" class="chip">How does the book describe the importance of pure air and its effect on health?</button></li>
+        <li><button type="button" class="chip">Based on the principles described in the book, explain why preventing germs from entering the body and maintaining a clean environment together are more effective than either measure alone in reducing disease.</button></li>
+      </ul>
+    </div>
+  </template>
 </body>
 </html>

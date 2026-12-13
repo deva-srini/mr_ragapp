@@ -78,6 +78,82 @@ def search(
     console.print(table)
 
 
+GOLDEN_FILE = Path("eval/golden/golden.v1.yaml")
+
+
+def acceptance_questions(golden_file: Path = GOLDEN_FILE) -> list[str]:
+    """The first turn of every golden conversation tagged `acceptance` (AQ1-AQ3)."""
+    import yaml
+
+    golden = yaml.safe_load(golden_file.read_text())
+    return [
+        c["turns"][0]["user"]
+        for c in golden["conversations"]
+        if "acceptance" in c.get("categories", [])
+    ]
+
+
+@app.command()
+def ask(
+    question: str | None = typer.Argument(None, help="A question about the book."),
+    acceptance: bool = typer.Option(
+        False, "--acceptance", help="Ask the acceptance questions (AQ1-AQ3) from the golden set."
+    ),
+    index_version: str | None = typer.Option(
+        None, help="Answer from this published version (e.g. a staged one) instead of the live."
+    ),
+) -> None:
+    """Answer questions with verified quotes from the book."""
+    import time
+
+    from rich.panel import Panel
+    from rich.table import Table
+
+    from answer_engine.index_loader import FixedIndexes, IndexLoader
+    from answer_engine.pipeline import answer_question, pipeline_from_settings
+    from answer_engine.retrieve import IndexSource
+
+    questions = acceptance_questions() if acceptance else [question] if question else []
+    if not questions:
+        console.print('Give a question, e.g. ragapp ask "Why is fresh air important?"')
+        raise typer.Exit(1)
+    settings = load_settings()
+    loader = IndexLoader(settings)
+    if index_version:
+        source: IndexSource = FixedIndexes((loader.open_version(index_version),))
+    else:
+        loader.refresh()
+        source = loader
+    if not source.current():
+        console.print("No live index. Approve an ingestion run first (ragapp ingest approve).")
+        raise typer.Exit(1)
+    pipeline = pipeline_from_settings(settings, source)
+    for text in questions:
+        started = time.perf_counter()
+        response = answer_question(text, pipeline=pipeline)
+        seconds = time.perf_counter() - started
+        console.rule(f"[bold]{text}")
+        console.print(Panel(response.answer, title="Answer", title_align="left"))
+        if response.supporting_chunks:
+            table = Table("Chunk", "PDF page", "Printed", "Relevance", "Verified quote")
+            for chunk in response.supporting_chunks:
+                table.add_row(
+                    chunk.chunk_id,
+                    str(chunk.page),
+                    chunk.printed_page or "",
+                    f"{chunk.relevance:.2f}",
+                    chunk.quote,
+                )
+            console.print(table)
+        if response.uncertainty:
+            console.print(f"[italic]Uncertainty:[/italic] {response.uncertainty}")
+        confidence = response.confidence
+        console.print(
+            f"Confidence: {confidence.label} ({confidence.score:.2f}) · "
+            f"answerable: {response.answerable} · {seconds:.1f} s · trace {response.trace_id}"
+        )
+
+
 @config_app.command("show")
 def config_show() -> None:
     """Print the resolved settings; secrets are masked."""

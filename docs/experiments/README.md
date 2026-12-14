@@ -2,7 +2,7 @@
 
 Every experiment, measured check and data-driven decision about the assistant's configuration,
 in the order it happened. Each row links to its write-up. Raw runs live in
-`experiments/experiments.db` (local; spec §9.1). The process (pre-registered decision rule,
+`experiments/experiments.db` and `experiments/runs.jsonl` (in the repository; spec §9.1). The process (pre-registered decision rule,
 paired bootstrap) is in spec §9.2.
 
 | Id | Date | Question | What was compared | Result | Decision (who) | Write-up |

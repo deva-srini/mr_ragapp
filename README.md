@@ -128,8 +128,9 @@ Responses follow the required core format and add extra fields:
 ## Running it
 
 Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), access to this repository (it is
-private), and API keys for Anthropic and Cohere. Langfuse keys are optional (tracing). No index
-ships with the code: build and approve one first (about 6 minutes), then ask questions.
+private), and API keys for Anthropic and Cohere. Langfuse keys are optional (tracing). The
+reviewed live index is in the repository (`data/`), so questions can be answered right after
+setup; rebuilding it yourself takes about 6 minutes.
 
 ```bash
 git clone https://github.com/deva-srini/mr_ragapp.git && cd mr_ragapp
@@ -137,18 +138,32 @@ uv sync --all-extras                                    # `ingest` extra: Doclin
 cp .env.example .env                                    # fill in ANTHROPIC_API_KEY and COHERE_API_KEY (LANGFUSE_* optional)
 uv run ragapp config show                               # resolved settings, secrets masked
 uv run pytest -q                                        # optional: tests, no paid APIs
-uv run ragapp ingest run principles_of_public_health    # OCR → index (~6 min); waits for review
-uv run ragapp ingest approve <run_id>                   # make it the live index
 uv run ragapp ask "How does the book describe the importance of pure air?"   # one question
 uv run ragapp ask --acceptance                          # AQ1–AQ3
 uv run ragapp chat                                      # interactive, with follow-up questions
 uv run ragapp serve                                     # chat UI at http://127.0.0.1:8000
+
+# optional: rebuild the index from the PDF instead of using the one in data/
+uv run ragapp ingest run principles_of_public_health    # OCR → index (~6 min); waits for review
+uv run ragapp ingest approve <run_id>                   # make it the live index
 ```
 
 Before approving, review the run summary the command prints (pages, chapters, figures, chunks)
 and the cleaned book it names, `data/bucket/parsed/<doc_id>/<doc_version>/document.md`: headings,
 side-notes and page markers should read like the book. `ragapp ingest runs` lists runs and
 `ragapp ingest reject <run_id> --reason "..."` discards one.
+
+Run outputs kept in the repository for review:
+
+| Folder | What it holds |
+|---|---|
+| `data/bucket/parsed/<doc_id>/<doc_version>/` | the cleaned book (`document.md`, `document.json`), its chunks, per-page OCR (`pages/*.json`) with the page scans, and the figure crops |
+| `data/bucket/indexes/`, `data/bucket/state/active/` | the live index snapshot with its manifest (and the manifests of earlier versions), and the pointer that makes it live |
+| `data/evaluation.db`, `data/ingestion.db` | every evaluation run (turns, checks, judge verdicts, full responses) and every ingestion run (stage metrics, review outcome) |
+| `experiments/` | `experiments.db` and `runs.jsonl` (every experiment arm with its config and scores), `e2_decision.json` |
+| `reports/eval/` | Markdown reports of the evaluation runs made locally (CI runs publish theirs on the run's summary page) |
+
+API caches, unpacked index copies and local chat sessions are not committed.
 
 `ragapp chat` keeps the conversation: each follow-up ("What if it gets cold?") is rewritten into a
 standalone question from the last exchanges before searching, just like the chat UI. The answer

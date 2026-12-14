@@ -223,12 +223,21 @@ __marimo__/
 .streamlit/secrets.toml
 
 # ragapp
-/data/
-/experiments/
+# data/: the reviewable outputs are kept (cleaned book, chunks, page OCR, page and figure
+# images, the live index snapshot with its manifests and pointer, the evaluation and ingestion
+# run records). Ignored: API caches, unpacked index copies, the copy of the source PDF, older
+# index snapshots, and local runtime state (chat sessions, spend).
+/data/*
+!/data/evaluation.db
+!/data/ingestion.db
+!/data/bucket/
+/data/bucket/*
+!/data/bucket/parsed/
+!/data/bucket/indexes/
+!/data/bucket/state/
+/data/bucket/indexes/*.tar.gz
+!/data/bucket/indexes/principles_of_public_health--hierarchical-20261213131746-6eadad.tar.gz
 /.claude/
-
-# evaluation reports (spec §8.3)
-/reports/
 
 # macOS Finder metadata
 .DS_Store

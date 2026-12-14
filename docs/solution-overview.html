@@ -221,8 +221,8 @@ their keys from <code>.env</code>.</p>
 
 <h3>Set up</h3>
 <p><strong>Needs:</strong> Python 3.12, <a href="https://docs.astral.sh/uv/">uv</a>, access to the repository (it is private), and API keys
-for Anthropic and Cohere. Langfuse keys are optional: without them tracing is off. No index ships with the code, so a fresh setup builds and
-approves one (next step, about 6 minutes) before it can answer; until then <code>ask</code> replies "No live index".</p>
+for Anthropic and Cohere. Langfuse keys are optional: without them tracing is off. The reviewed live index is in the repository (<code>data/</code>),
+so a fresh setup can answer straight away; the next step rebuilds it from the PDF (about 6 minutes) if you want to see ingestion run.</p>
 <pre><code>git clone https://github.com/deva-srini/mr_ragapp.git &amp;&amp; cd mr_ragapp
 uv sync --all-extras          # Python 3.12 env; the ingest extra adds Docling + PyTorch (CPU on Linux); first install downloads them
 cp .env.example .env          # then fill in ANTHROPIC_API_KEY and COHERE_API_KEY (LANGFUSE_* optional)
@@ -691,7 +691,7 @@ Figure description (not the book's words; do not quote): The figure is a drawing
 <section id="experiments">
 <h2>11 · Experiments and data-driven decisions</h2>
 <p>Every measured check and decision is logged in <a href="experiments/README.md">docs/experiments/README.md</a>.
-Raw runs are kept in <code>experiments/experiments.db</code> (local). For the experiments themselves, the hypothesis, metrics and
+Raw runs are kept in <a href="../experiments/runs.jsonl"><code>experiments/runs.jsonl</code></a> and <code>experiments/experiments.db</code> (both in the repository). For the experiments themselves, the hypothesis, metrics and
 decision rule are written and committed before the run (spec §9.2).</p>
 
 <div class="table-wrap"><table>

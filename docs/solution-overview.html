@@ -220,15 +220,19 @@ say where it is, and say so when the book does not cover something.</p>
 their keys from <code>.env</code>.</p>
 
 <h3>Set up</h3>
+<p><strong>Needs:</strong> Python 3.12, <a href="https://docs.astral.sh/uv/">uv</a>, access to the repository (it is private), and API keys
+for Anthropic and Cohere. Langfuse keys are optional: without them tracing is off. No index ships with the code, so a fresh setup builds and
+approves one (next step, about 6 minutes) before it can answer; until then <code>ask</code> replies "No live index".</p>
 <pre><code>git clone https://github.com/deva-srini/mr_ragapp.git &amp;&amp; cd mr_ragapp
-uv sync --all-extras          # Python 3.12 env; the ingest extra adds Docling + PyTorch (CPU on Linux)
-cp .env.example .env          # then fill in ANTHROPIC_API_KEY and COHERE_API_KEY
-uv run ragapp config show     # resolved settings, secrets masked</code></pre>
+uv sync --all-extras          # Python 3.12 env; the ingest extra adds Docling + PyTorch (CPU on Linux); first install downloads them
+cp .env.example .env          # then fill in ANTHROPIC_API_KEY and COHERE_API_KEY (LANGFUSE_* optional)
+uv run ragapp config show     # resolved settings, secrets masked
+uv run pytest -q              # optional: 326 tests, no paid APIs</code></pre>
 
 <h3>Build and approve the knowledge index</h3>
 <p>A new index never goes live on its own: a run stops at <code>awaiting_review</code> until a person approves it.</p>
 <pre><code>uv run ragapp ingest docs                                   # registered documents and their live index
-uv run ragapp ingest run principles_of_public_health        # OCR → clean → figures → chunks → embeddings → staged index
+uv run ragapp ingest run principles_of_public_health        # OCR → clean → figures → chunks → embeddings → staged index (~6 min)
 uv run ragapp ingest runs                                   # recent runs, status, index version, chunk count
 #   review data/bucket/parsed/principles_of_public_health/&lt;doc_version&gt;/document.md
 #   and try the staged index: uv run ragapp search "…" --index-version &lt;version&gt;
@@ -283,8 +287,8 @@ uv run pytest -q &amp;&amp; uv run ruff check . &amp;&amp; uv run pyright   # te
 uv run python scripts/publish_index.py &lt;index_version&gt;        # upload a verified snapshot + page/figure images
 STORAGE_BACKEND=tigris uv run ragapp ingest approve &lt;run_id&gt;  # or: ingest activate … (moves the live pointer)
 fly deploy . -c deploy/fly.api.toml --dockerfile Dockerfile --remote-only   # code changes only</code></pre>
-<p>Code changes reach production through GitHub Actions: a push to <code>main</code> runs the checks and the smoke evaluation, and a person
-starts the deploy (<a href="#ci-gates">evaluation gates</a>). Knowledge changes need no deploy: approving a run moves the pointer. Details:
+<p>Code changes reach production through GitHub Actions: a push to <code>main</code> runs the checks and the smoke evaluation, then deploys
+automatically; the smoke evaluation blocks the deploy only when <code>SMOKE_EVAL_BLOCKING</code> is <code>true</code> (<a href="#ci-gates">evaluation gates</a>). Knowledge changes need no deploy: approving a run moves the pointer. Details:
 <a href="deploy.md"><code>docs/deploy.md</code></a>.</p>
 </section>
 

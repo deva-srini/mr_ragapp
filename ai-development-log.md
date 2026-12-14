@@ -1231,3 +1231,9 @@ corrected by hand.
 - **Validation:** CLI and evaluation tests; full suite 326 passed; pyright, ruff.
 - **Not covered:** a machine without uv's package cache (install took seconds here; on a new
   machine PyTorch and Docling download first). Committed locally, not pushed.
+- **Follow-up ("update both readme and solution overview if any step is missed for fresh
+  setup"):** README run steps gained `git clone`, `cp .env.example .env`, `config show` and the
+  optional test run, plus prerequisites (repository access, first-install download, no index in
+  the repository: build and approve one first, ~6 min). The overview's set-up section gained the
+  same prerequisites and notes, and its deploy sentence, still saying "a person starts the
+  deploy", now describes the automatic deploy and the configurable smoke gate. Pushed.

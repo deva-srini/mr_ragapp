@@ -127,11 +127,16 @@ Responses follow the required core format and add extra fields:
 
 ## Running it
 
-Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), and API keys for Anthropic and
-Cohere in `.env` (see `.env.example`).
+Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), access to this repository (it is
+private), and API keys for Anthropic and Cohere. Langfuse keys are optional (tracing). No index
+ships with the code: build and approve one first (about 6 minutes), then ask questions.
 
 ```bash
-uv sync --all-extras                                    # `ingest` extra: Docling, PyTorch (CPU)
+git clone https://github.com/deva-srini/mr_ragapp.git && cd mr_ragapp
+uv sync --all-extras                                    # `ingest` extra: Docling, PyTorch (CPU); first install downloads them (a few minutes)
+cp .env.example .env                                    # fill in ANTHROPIC_API_KEY and COHERE_API_KEY (LANGFUSE_* optional)
+uv run ragapp config show                               # resolved settings, secrets masked
+uv run pytest -q                                        # optional: tests, no paid APIs
 uv run ragapp ingest run principles_of_public_health    # OCR → index (~6 min); waits for review
 uv run ragapp ingest approve <run_id>                   # make it the live index
 uv run ragapp ask "How does the book describe the importance of pure air?"   # one question

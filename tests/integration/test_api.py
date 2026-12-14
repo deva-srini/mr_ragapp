@@ -253,6 +253,8 @@ def test_the_overview_and_its_linked_files_are_served(setup) -> None:
     assert spec.status_code == 200 and "<h1>" in spec.text
     assert client.get("/overview/files/.env").status_code == 404
     assert client.get("/overview/files/src/core/config.py").status_code == 404  # not linked
+    image = client.get("/overview/files/docs/images/langfuse-trace-tree.png")
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
 
 
 def test_the_chat_ui_links_to_the_overview(setup) -> None:

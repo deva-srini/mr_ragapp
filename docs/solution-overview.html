@@ -68,6 +68,9 @@ figure { margin: 22px 0 22px; border: 1px solid var(--rule); background: var(--b
 figure svg { display: block; width: 100%; min-width: 680px; height: auto; }
 figure.chart svg { min-width: 600px; }
 figcaption { font-size: 15px; color: var(--muted); margin-top: 8px; }
+figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+@media (max-width: 760px) { .shots { grid-template-columns: 1fr; } }
 .glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin: 22px 0; }
 .stat { background: var(--bg); padding: 14px 16px; }
 .stat b { display: block; font-size: 30px; font-weight: 300; color: var(--accent); line-height: 1.1; }
@@ -189,7 +192,7 @@ say where it is, and say so when the book does not cover something.</p>
 <tr><th scope="row">Repo files</th><td>
   <a href="../README.md">README</a> ·
   <a href="spec/rawspec.md">original design notes</a> (written by the human developer first) ·
-  <a href="spec/SPEC.md">design spec (v2.9)</a> ·
+  <a href="spec/SPEC.md">design spec (v2.14)</a> ·
   <a href="experiments/README.md">experiment log</a> ·
   <a href="experiments/E2-chunking-and-search.md">E2 write-up</a> ·
   <a href="experiments/spike-ocr.md">OCR spike</a> ·
@@ -324,6 +327,12 @@ Chroma: there is never more than one writer.</p>
   <li><strong>GitHub Actions:</strong> lint, types, tests and an image probe on every push. On <code>main</code>, the smoke eval follows and its report is published on the run; the deploy then runs automatically. A failing smoke eval blocks the deploy only when the repository variable <code>SMOKE_EVAL_BLOCKING</code> is <code>true</code> (currently report only). Documentation-only pushes skip the pipeline.</li>
   <li><strong>Health:</strong> <code>/healthz</code> is Fly's routing check; <code>/readyz</code> (index loaded) is a machine check and the deploy gate. The UI stays reachable even if the bucket is briefly down.</li>
 </ul>
+
+<h3 id="consoles">In the consoles</h3>
+<div class="shots">
+<figure class="shot"><a href="images/fly-app-overview.png" target="_blank" rel="noopener"><img src="images/fly-app-overview.png" alt="Fly.io dashboard for the ragapp-api app: deployed, one shared-2x-cpu 1 GB machine in Frankfurt, latest release v9" loading="lazy"></a><figcaption>Fly.io: the <code>ragapp-api</code> app, deployed as one <code>shared-cpu-2x</code> / 1 GB machine in Frankfurt (<code>fra</code>); every automatic deploy is a new release.</figcaption></figure>
+<figure class="shot"><a href="images/tigris-bucket.png" target="_blank" rel="noopener"><img src="images/tigris-bucket.png" alt="Tigris console showing the ragapp-pph-books bucket with page images under parsed/principles_of_public_health" loading="lazy"></a><figcaption>Tigris: the <code>ragapp-pph-books</code> bucket (228 objects, 54 MB) with the book's page images under <code>parsed/&lt;doc_id&gt;/&lt;doc_version&gt;/pages/</code>, next to the index snapshots and pointers.</figcaption></figure>
+</div>
 </section>
 
 <!-- ============================================================== 4 -->
@@ -965,6 +974,17 @@ Most of the identifiers are already recorded; the single linked view is not buil
 guardrails decided and why, the standalone question the rewrite produced, the chunks retrieved with their scores and index version, each answer
 attempt with its prompt version, model, tokens and cost, which quotes were verified or rejected, and the output check. The chat's session groups
 the turns of a conversation. Traces are named and typed so that Langfuse dashboards and evaluators can select steps by name.</p>
+
+<h3 id="langfuse-screens">In Langfuse</h3>
+<p>One production question, "How does the book say we should ventilate a bedroom?", asked through the chat API (trace <code>6d974d2d32814357b52385409a31b2c3</code>):</p>
+<figure class="shot"><a href="images/langfuse-traces.png" target="_blank" rel="noopener"><img src="images/langfuse-traces.png" alt="Langfuse tracing table filtered to root observations, listing answer-question traces with input, output and metadata" loading="lazy"></a><figcaption>Traces list, filtered to root observations: one <code>answer-question</code> trace per message, with the question, the answer and the entry point. The <code>embed-query</code> roots are the API's start-up warm-up call.</figcaption></figure>
+<div class="shots">
+<figure class="shot"><a href="images/langfuse-trace-tree.png" target="_blank" rel="noopener"><img src="images/langfuse-trace-tree.png" alt="Langfuse trace tree for answer-question with each pipeline step, its latency and cost, and the question and answer" loading="lazy"></a><figcaption>The trace tree: each pipeline step with its latency and the cost of each model call ($0.028 and 12k tokens in total), with the question and answer on the right.</figcaption></figure>
+<figure class="shot"><a href="images/langfuse-trace-metadata.png" target="_blank" rel="noopener"><img src="images/langfuse-trace-metadata.png" alt="Langfuse trace metadata: environment prod, Fly release, session id, entry point api-chat, citations, confidence" loading="lazy"></a><figcaption>Metadata: environment <code>prod</code>, the deployed Fly image as release, the chat session id, entry point, citations and confidence label.</figcaption></figure>
+<figure class="shot"><a href="images/langfuse-trace-scores.png" target="_blank" rel="noopener"><img src="images/langfuse-trace-scores.png" alt="Langfuse scores tab with the confidence score 0.76 and its explanation" loading="lazy"></a><figcaption>Scores: the answer's confidence (0.76) with its explanation as the comment.</figcaption></figure>
+<figure class="shot"><a href="images/langfuse-trace-log.png" target="_blank" rel="noopener"><img src="images/langfuse-trace-log.png" alt="Langfuse log view showing each observation's input, output and metadata, including the input guardrail decision" loading="lazy"></a><figcaption>Log view: every step's input, output and metadata in order, e.g. the input check's category, reason and decision source.</figcaption></figure>
+</div>
+
 </section>
 
 <!-- ============================================================== 15 -->

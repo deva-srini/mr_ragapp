@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -294,8 +294,10 @@ def create_app(
             raise HTTPException(404, "The solution overview isn't included in this build.")
         return HTMLResponse(overview.page())
 
-    @app.get("/overview/files/{path:path}", response_class=HTMLResponse, include_in_schema=False)
-    def overview_file(path: str) -> HTMLResponse:
+    @app.get("/overview/files/{path:path}", include_in_schema=False)
+    def overview_file(path: str) -> Response:
+        if image := overview.image(path):
+            return FileResponse(image)
         page = overview.file(path)
         if page is None:
             raise HTTPException(404, "Not a file linked from the solution overview.")

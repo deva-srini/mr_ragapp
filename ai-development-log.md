@@ -1140,3 +1140,25 @@ corrected by hand.
     to any of them; Claude doesn't enter passwords, so they wait for the human developer to sign
     in.
   - Not pushed: the human developer will push and deploy.
+
+### 60. Console screenshots in the solution overview — 2026-12-14
+
+- **Goal:** show the deployed system in the overview: Fly.io, Tigris and Langfuse.
+- **Tools / models:** Claude Code (Opus 5.5); headless Chrome for the visual check.
+- **Key prompts:** "you dont need to take screenshots, I have added screenshots for fly, tigris
+  and langfuse. Just embed this in the document".
+- **AI output:** 7 screenshots taken by the human developer copied to `docs/images/` (≈ 1 MB):
+  Fly app overview and Tigris bucket under "In the consoles" (section 3, deployment view);
+  Langfuse traces list, trace tree, metadata, scores and log view under "In Langfuse"
+  (section 14), each with a caption and opening full size on click. The overview server now
+  serves embedded images too (`src` rewritten like `href`; only images the overview embeds or
+  links to). The "Repo files" row's spec version corrected (v2.9 → v2.14).
+- **Validation:** image tests (served with `image/png`, unembedded images and images as text
+  pages refused); 325 tests, ruff, pyright; both sections rendered with headless Chrome.
+- **Corrections / decisions:**
+  - The first layout put the four Langfuse detail shots 3 + 1 at a third of the page width, too
+    small to read; changed to a 2 × 2 grid (one column on phones).
+  - The traces-list screenshot shows `embed-query` root traces from the API's start-up warm-up
+    call; named in the caption, and raised with the human developer.
+  - Screenshots show the account holder's name in the Fly and Tigris consoles, as supplied.
+  - Not pushed.

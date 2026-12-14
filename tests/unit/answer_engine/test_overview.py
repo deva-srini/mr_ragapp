@@ -59,3 +59,17 @@ def test_golden_conversation_ids_get_anchors(tmp_path) -> None:
     page = Overview(tmp_path).file("eval/golden.yaml")
 
     assert page is not None and '<span id="C01">  - id: C01</span>' in page
+
+
+def test_embedded_images_are_served_and_their_src_rewritten(tmp_path) -> None:
+    site(tmp_path)
+    (tmp_path / "docs" / "images").mkdir()
+    (tmp_path / "docs" / "images" / "shot.png").write_bytes(b"\x89PNG")
+    (tmp_path / "docs" / "images" / "unused.png").write_bytes(b"\x89PNG")
+    (tmp_path / "docs" / "solution-overview.html").write_text('<img src="images/shot.png">')
+    overview = Overview(tmp_path)
+
+    assert 'src="/overview/files/docs/images/shot.png"' in overview.page()
+    assert overview.image("docs/images/shot.png") == tmp_path.resolve() / "docs/images/shot.png"
+    assert overview.image("docs/images/unused.png") is None  # not embedded
+    assert overview.file("docs/images/shot.png") is None  # an image is not a text page

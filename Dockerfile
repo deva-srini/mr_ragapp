@@ -23,7 +23,7 @@ COPY config ./config
 COPY prompts ./prompts
 COPY web ./web
 # The solution overview and the project files it links to, served read-only at /overview.
-COPY README.md skills.md ./site/
+COPY README.md ai-development-log.md ./site/
 COPY docs ./site/docs
 COPY skills ./site/skills
 COPY eval ./site/eval

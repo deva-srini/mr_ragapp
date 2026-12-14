@@ -57,16 +57,16 @@ Every change to `docs/spec/SPEC.md` gets a new version, however small.
   summary of what changed and why.
 - Commit each version on its own, with the version in the commit message
   (e.g. `docs(spec): v1.3 — switch reranker to ...`), so any version can be recovered from git.
-- Log the change in `skills.md` as well.
+- Log the change in `ai-development-log.md` as well.
 
 ## AI-assisted development log
 
-All development is done with AI assistance, and the process must be recorded in `skills.md`
+All development is done with AI assistance, and the process must be recorded in `ai-development-log.md`
 (project root). It is a deliverable, so keep it accurate and current.
 
 - After every meaningful unit of work (a spec revision, a module, a bug fix, an eval run, a
-  deployment), append an entry to `skills.md` before ending the turn. Don't wait to be asked.
-- Use the entry template at the top of `skills.md`. Record:
+  deployment), append an entry to `ai-development-log.md` before ending the turn. Don't wait to be asked.
+- Use the entry template at the top of `ai-development-log.md`. Record:
   - the goal, and the tools and models used (e.g. Claude Code with Opus 5.5, Sonnet for
     golden-set drafting);
   - the key prompts, quoted or closely paraphrased;

@@ -4,7 +4,7 @@ The Public Health Knowledge Assistant was built with Claude Code (Claude Opus 5.
 *skill* is a packaged set of instructions that Claude loads for a particular kind of work. Four
 skills were invoked during development. This folder holds copies of the three that are open source,
 so the workflow they imposed can be read alongside the project's development log
-([`../skills.md`](../skills.md)).
+([`../ai-development-log.md`](../ai-development-log.md)).
 
 | Skill | Source | In this folder |
 |---|---|---|
@@ -15,7 +15,7 @@ so the workflow they imposed can be read alongside the project's development log
 
 ## spec-driven-development
 
-**When:** the specification phase, before any code (`skills.md` entries 01, 04, 05 and 08). Those
+**When:** the specification phase, before any code (`ai-development-log.md` entries 01, 04, 05 and 08). Those
 log entries record the work of that phase; they don't name the skill itself.
 
 **What it did here:** it set the order of work as a gated sequence, *spec → plan → tasks →
@@ -33,7 +33,7 @@ implement*, with a human approval at each gate. In this project:
 
 ## planning-and-task-breakdown
 
-**When:** right after the spec was approved (`skills.md` entry 09).
+**When:** right after the spec was approved (`ai-development-log.md` entry 09).
 
 **What it did here:** it turned the locked spec's P0 slice into
 an implementation plan (scope, decisions, dependency graph, risks) and a task list: 18 small work
@@ -45,7 +45,7 @@ metadata in P0) were approved as proposed.
 
 ## claude-api
 
-**When:** before the first Anthropic SDK code (figure descriptions, `skills.md` entry 18) and
+**When:** before the first Anthropic SDK code (figure descriptions, `ai-development-log.md` entry 18) and
 when SDK features were used later (structured answers, streaming).
 
 **What it did here:** it gave current reference material for the Anthropic SDK instead of
@@ -59,7 +59,7 @@ copied here. Anyone using Claude Code already has it.
 
 ## langfuse
 
-**When:** adding Langfuse tracing to the answer pipeline and evaluation (`skills.md` entry 56).
+**When:** adding Langfuse tracing to the answer pipeline and evaluation (`ai-development-log.md` entry 56).
 
 **What it did here:** it required reading the current Langfuse documentation before writing
 code, including its "what does a good trace look like" page, and then a loop of running the
@@ -78,7 +78,7 @@ app, fetching the trace back from Langfuse and auditing it against that page. In
 
 Test-first development (fakes for every paid API, tests before most modules) and incremental
 implementation in small verifiable slices were followed as part of the workflow above. They were not invoked as separate skills. Lapses (some tests
-written after the code) are recorded in `skills.md`.
+written after the code) are recorded in `ai-development-log.md`.
 
 ## Licence and source
 

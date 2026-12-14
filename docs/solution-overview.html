@@ -188,13 +188,13 @@ say where it is, and say so when the book does not cover something.</p>
 <tr><th scope="row">Live index</th><td><code>principles_of_public_health--hierarchical-20261213131746-6eadad</code></td></tr>
 <tr><th scope="row">Repo files</th><td>
   <a href="../README.md">README</a> ·
-  <a href="spec/rawspec.md">original design notes</a> (written by the product owner first) ·
+  <a href="spec/rawspec.md">original design notes</a> (written by the human developer first) ·
   <a href="spec/SPEC.md">design spec (v2.9)</a> ·
   <a href="experiments/README.md">experiment log</a> ·
   <a href="experiments/E2-chunking-and-search.md">E2 write-up</a> ·
   <a href="experiments/spike-ocr.md">OCR spike</a> ·
   <a href="deploy.md">deploy and CI</a> ·
-  <a href="../skills.md">AI-assisted development log</a> ·
+  <a href="../ai-development-log.md">AI-assisted development log</a> ·
   <a href="../outputs/acceptance_answers.json">acceptance answers</a> ·
   <a href="../eval/golden/golden.v1.yaml">golden set</a> ·
   <a href="../eval/thresholds.yaml">thresholds</a> ·
@@ -289,15 +289,15 @@ starts the deploy (<a href="#ci-gates">evaluation gates</a>). Knowledge changes 
 <em>reads</em> indexes and ingestion only <em>writes</em> them, which is the safe way to use embedded
 Chroma: there is never more than one writer.</p>
 <div class="table-wrap"><table>
-<thead><tr><th>Module</th><th>Responsibility</th><th>Key files</th></tr></thead>
+<thead><tr><th>Module</th><th>Responsibility</th><th>Frameworks, libraries and services</th><th>Key files</th></tr></thead>
 <tbody>
-<tr><td><code>core</code></td><td>Settings (YAML + env), object store (<code>local</code> | <code>tigris</code>), SQLite helper, Chroma + snapshot pack/verify, metrics collector, prompt loader, shared Claude client, <code>ragapp</code> CLI</td><td><code>config.py</code>, <code>storage/</code>, <code>metrics.py</code>, <code>llm.py</code>, <code>cli.py</code></td></tr>
-<tr><td><code>ingestion</code></td><td>Generic pipeline + per-document profile: page images → OCR → cleaning and structure → figures → chunks → metadata → embeddings → staged index → review</td><td><code>pipeline.py</code>, <code>profile.py</code>, <code>clean.py</code>, <code>structure.py</code>, <code>figures.py</code>, <code>chunking/</code>, <code>review.py</code></td></tr>
-<tr><td><code>answer_engine</code></td><td>FastAPI service: guardrails, rewrite, hybrid retrieval, rerank, generation, quote verification, streaming, sessions, rate and spend limits, index loader</td><td><code>api.py</code>, <code>pipeline.py</code>, <code>retrieve.py</code>, <code>lexical.py</code>, <code>generate.py</code>, <code>guardrails.py</code>, <code>limits.py</code></td></tr>
-<tr><td><code>chat_ui</code></td><td>Static chat served at <code>/</code>; no build step, no framework</td><td><code>web/index.html</code>, <code>app.css</code>, <code>app.js</code></td></tr>
-<tr><td><code>evaluation</code></td><td>Golden-set loader, code checks, Opus judge, thresholds gate, Markdown reports, <code>evaluation.db</code></td><td><code>golden.py</code>, <code>checks.py</code>, <code>judge.py</code>, <code>flow.py</code></td></tr>
-<tr><td><code>experiments</code></td><td>Experiment runner and tracking in SQLite, quote recall and IR metrics, paired bootstrap, <code>ragapp exp compare</code></td><td><code>e2.py</code>, <code>metrics.py</code>, <code>tracking.py</code>, <code>compare.py</code></td></tr>
-<tr><td><code>deploy</code></td><td>One Docker image (API without the OCR stack), Fly config, privilege-dropping entrypoint, CI and deploy workflows</td><td><code>Dockerfile</code>, <code>deploy/</code>, <code>.github/workflows/</code></td></tr>
+<tr><td><code>core</code></td><td>Settings (YAML + env), object store (<code>local</code> | <code>tigris</code>), SQLite helper, Chroma + snapshot pack/verify, metrics collector, prompt loader, shared Claude client, <code>ragapp</code> CLI</td><td><strong>Pydantic</strong> + <strong>pydantic-settings</strong> (YAML + environment), <strong>Typer</strong> + <strong>Rich</strong> (CLI), <strong>ChromaDB</strong> (embedded), <strong>boto3</strong> (Tigris, S3 API), SQLite, Anthropic SDK client, <strong>Langfuse</strong> SDK (OpenTelemetry tracing)</td><td><code>config.py</code>, <code>storage/</code>, <code>metrics.py</code>, <code>llm.py</code>, <code>cli.py</code></td></tr>
+<tr><td><code>ingestion</code></td><td>Generic pipeline + per-document profile: page images → OCR → cleaning and structure → figures → chunks → metadata → embeddings → staged index → review</td><td><strong>Docling</strong> (PDF layout) + <strong>RapidOCR</strong> (ONNX) on PyTorch CPU, pypdf, <strong>Prefect 3</strong> (flow, tasks, retries, caching), NumPy; Claude Sonnet 5.5 (figure descriptions, chunk metadata), Cohere <code>embed-v4.0</code>, ChromaDB</td><td><code>pipeline.py</code>, <code>profile.py</code>, <code>clean.py</code>, <code>structure.py</code>, <code>figures.py</code>, <code>chunking/</code>, <code>review.py</code></td></tr>
+<tr><td><code>answer_engine</code></td><td>FastAPI service: guardrails, rewrite, hybrid retrieval, rerank, generation, quote verification, streaming, sessions, rate and spend limits, index loader</td><td><strong>FastAPI</strong> + <strong>Uvicorn</strong> (SSE streaming), Anthropic SDK (Haiku 4.5 guard and rewrite; Sonnet 5.5 answers with typed structured output), Cohere <code>embed-v4.0</code> + <code>rerank-v3.5</code>, ChromaDB (HNSW) + in-process BM25, SQLite, Langfuse</td><td><code>api.py</code>, <code>pipeline.py</code>, <code>retrieve.py</code>, <code>lexical.py</code>, <code>generate.py</code>, <code>guardrails.py</code>, <code>limits.py</code></td></tr>
+<tr><td><code>chat_ui</code></td><td>Static chat served at <code>/</code>; no build step, no framework</td><td>Plain HTML, CSS and JavaScript (<code>fetch</code> + a Server-Sent Events reader), served by FastAPI; <strong>markdown-it-py</strong> renders the project files linked from this overview</td><td><code>web/index.html</code>, <code>app.css</code>, <code>app.js</code></td></tr>
+<tr><td><code>evaluation</code></td><td>Golden-set loader, code checks, Opus judge, thresholds gate, Markdown reports, <code>evaluation.db</code></td><td>PyYAML (golden set), Anthropic SDK (Claude Opus 5.5 judge, structured output), SQLite, Rich, Langfuse (scores on traces)</td><td><code>golden.py</code>, <code>checks.py</code>, <code>judge.py</code>, <code>flow.py</code></td></tr>
+<tr><td><code>experiments</code></td><td>Experiment runner and tracking in SQLite, quote recall and IR metrics, paired bootstrap, <code>ragapp exp compare</code></td><td>NumPy (paired bootstrap), SQLite tracking, Cohere (cached embeddings and rerank)</td><td><code>e2.py</code>, <code>metrics.py</code>, <code>tracking.py</code>, <code>compare.py</code></td></tr>
+<tr><td><code>deploy</code></td><td>One Docker image (API without the OCR stack), Fly config, privilege-dropping entrypoint, CI and deploy workflows</td><td><strong>Docker</strong> (uv multi-stage build), <strong>Fly.io</strong> Machines + volume, <strong>Tigris</strong> object storage, <strong>GitHub Actions</strong>, flyctl</td><td><code>Dockerfile</code>, <code>deploy/</code>, <code>.github/workflows/</code></td></tr>
 </tbody></table></div>
 <figure><div class="svg-wrap"><svg viewBox="0 0 1000 430" role="img" aria-label="Modules and how they connect" xmlns="http://www.w3.org/2000/svg"><defs><marker id="m-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="m-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box" x="40" y="30" width="220" height="100" rx="2"/><text class="t" x="150.0" y="68.5">chat_ui</text><text class="s" x="150.0" y="85.5">web/: HTML, CSS, JS</text><text class="s" x="150.0" y="102.5">sessions, evidence panel</text><rect class="box accent" x="390" y="30" width="220" height="100" rx="2"/><text class="t accent" x="500.0" y="68.5">answer_engine</text><text class="s" x="500.0" y="85.5">FastAPI: guards, rewrite,</text><text class="s" x="500.0" y="102.5">retrieval, Sonnet, streaming</text><rect class="box" x="740" y="30" width="220" height="100" rx="2"/><text class="t" x="850.0" y="68.5">evaluation</text><text class="s" x="850.0" y="85.5">golden set, code checks,</text><text class="s" x="850.0" y="102.5">Opus judge, thresholds</text><rect class="box" x="40" y="190" width="220" height="100" rx="2"/><text class="t" x="150.0" y="228.5">ingestion</text><text class="s" x="150.0" y="245.5">Prefect flow per document:</text><text class="s" x="150.0" y="262.5">OCR → chunks → index</text><rect class="box" x="390" y="190" width="220" height="100" rx="2"/><text class="t" x="500.0" y="228.5">index snapshot</text><text class="s" x="500.0" y="245.5">Chroma folder per document</text><text class="s" x="500.0" y="262.5">+ manifest + active pointer</text><rect class="box" x="740" y="190" width="220" height="100" rx="2"/><text class="t" x="850.0" y="228.5">experiments</text><text class="s" x="850.0" y="245.5">E2 grid, quote recall,</text><text class="s" x="850.0" y="262.5">bootstrap, experiments.db</text><rect class="box" x="40" y="335" width="570" height="75" rx="2"/><text class="t" x="325.0" y="369.5">core</text><text class="s" x="325.0" y="386.5">settings · object store (local | Tigris) · SQLite · Chroma + snapshots · metrics · prompts · CLI</text><rect class="box" x="640" y="335" width="320" height="75" rx="2"/><text class="t" x="800.0" y="369.5">deploy</text><text class="s" x="800.0" y="386.5">Dockerfile · Fly.io · GitHub Actions</text><polyline class="ln" points="260,80 390,80" marker-end="url(#m-a)"/><text class="l" x="325" y="70" style="text-anchor:middle">HTTP + SSE</text><polyline class="ln" points="740,80 610,80" marker-end="url(#m-a)"/><text class="l" x="675" y="70" style="text-anchor:middle">answer_question()</text><polyline class="ln" points="260,240 390,240" marker-end="url(#m-a)"/><text class="l" x="325" y="230" style="text-anchor:middle">builds, publishes</text><polyline class="ln" points="500,190 500,130" marker-end="url(#m-a)"/><text class="l" x="508" y="165" style="text-anchor:start">loads read-only</text><polyline class="ln" points="740,240 610,240" marker-end="url(#m-a)"/><text class="l" x="675" y="230" style="text-anchor:middle">reads chunks</text><polyline class="ln" points="850,190 850,130" marker-end="url(#m-a)"/><text class="l" x="858" y="165" style="text-anchor:start">golden set</text><text class="l" x="500" y="322" style="text-anchor:middle">every module builds on core; deploy packages the API</text></svg></div>
 <figcaption>Modules and their contracts: the chunk schema and index snapshot (ingestion → answer engine), the HTTP API (answer engine → chat UI), and <code>answer_question()</code> (answer engine → evaluation).</figcaption></figure>
@@ -335,7 +335,7 @@ Chroma: there is never more than one writer.</p>
 
 <h3 id="flow-question">b · Question and answer</h3>
 <figure><div class="svg-wrap"><svg viewBox="0 0 1000 580" role="img" aria-label="Question and answer flow, with planned memory condensation shown dashed" xmlns="http://www.w3.org/2000/svg"><defs><marker id="q-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="q-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="box" x="10" y="150" width="120" height="80" rx="2"/><text class="t" x="70.0" y="187.0">Question</text><text class="s" x="70.0" y="204.0">+ last 4 turns</text><rect class="box" x="170" y="30" width="180" height="90" rx="2"/><text class="t" x="260.0" y="63.5">1a · Input guard</text><text class="s" x="260.0" y="80.5">rules, then Haiku</text><text class="s" x="260.0" y="97.5">classifier (2 s)</text><rect class="box" x="170" y="170" width="180" height="90" rx="2"/><text class="t" x="260.0" y="203.5">1b · Query rewrite</text><text class="s" x="260.0" y="220.5">Haiku (2.5 s): standalone</text><text class="s" x="260.0" y="237.5">query + ≤ 3 sub-queries</text><rect class="box" x="400" y="20" width="230" height="60" rx="2"/><text class="t" x="515.0" y="47.0">Fixed reply</text><text class="s" x="515.0" y="64.0">block · redirect · help</text><rect class="box" x="400" y="140" width="190" height="100" rx="2"/><text class="t" x="495.0" y="170.0">2 · Hybrid search</text><text class="s" x="495.0" y="187.0">0.7 vector + 0.3 BM25</text><text class="s" x="495.0" y="204.0">min-max over top 100</text><text class="s" x="495.0" y="221.0">pool 20 per query</text><rect class="box" x="625" y="140" width="170" height="100" rx="2"/><text class="t" x="710.0" y="170.0">3 · Rerank</text><text class="s" x="710.0" y="187.0">Cohere rerank-v3.5</text><text class="s" x="710.0" y="204.0">whole pool, once</text><text class="s" x="710.0" y="221.0">keep top 8</text><rect class="box" x="830" y="140" width="160" height="100" rx="2"/><text class="t" x="910.0" y="178.5">4 · Small → big</text><text class="s" x="910.0" y="195.5">children → parent</text><text class="s" x="910.0" y="212.5">sections, de-duped</text><rect class="box accent" x="830" y="320" width="160" height="100" rx="2"/><text class="t accent" x="910.0" y="358.5">5 · Sonnet answer</text><text class="s" x="910.0" y="375.5">typed JSON, streamed</text><text class="s" x="910.0" y="392.5">≤ 250 words</text><rect class="box" x="600" y="320" width="190" height="100" rx="2"/><text class="t" x="695.0" y="358.5">6 · Quote check</text><text class="s" x="695.0" y="375.5">word-run match, ≤ 40</text><text class="s" x="695.0" y="392.5">words; 1 retry, fallback</text><rect class="box" x="370" y="320" width="190" height="100" rx="2"/><text class="t" x="465.0" y="358.5">7 · Output guard</text><text class="s" x="465.0" y="375.5">code (leaks, length)</text><text class="s" x="465.0" y="392.5">+ Haiku (harm, toxic)</text><rect class="box accent" x="110" y="320" width="220" height="100" rx="2"/><text class="t accent" x="220.0" y="350.0">Response</text><text class="s" x="220.0" y="367.0">answer, supporting_chunks,</text><text class="s" x="220.0" y="384.0">confidence, uncertainty,</text><text class="s" x="220.0" y="401.0">trace_id</text><polyline class="ln" points="130,175 170,80" marker-end="url(#q-a)"/><polyline class="ln" points="130,205 170,215" marker-end="url(#q-a)"/><polyline class="ln dash" points="350,50 400,50" marker-end="url(#q-d)"/><text class="l" x="375" y="40" style="text-anchor:middle">block</text><polyline class="ln" points="350,100 400,160" marker-end="url(#q-a)"/><text class="l" x="385" y="120" style="text-anchor:start">ok</text><polyline class="ln" points="350,215 400,215" marker-end="url(#q-a)"/><polyline class="ln" points="590,190 625,190" marker-end="url(#q-a)"/><polyline class="ln" points="795,190 830,190" marker-end="url(#q-a)"/><polyline class="ln" points="910,240 910,320" marker-end="url(#q-a)"/><polyline class="ln" points="830,355 790,355" marker-end="url(#q-a)"/><polyline class="ln dash" points="790,395 830,395" marker-end="url(#q-d)"/><polyline class="ln" points="600,370 560,370" marker-end="url(#q-a)"/><polyline class="ln" points="370,370 330,370" marker-end="url(#q-a)"/><text class="l" x="990" y="462" style="text-anchor:end">Sonnet&#x27;s text streams to the chat as SSE delta events</text><text class="l" x="695" y="440" style="text-anchor:middle">retry: failures explained to Sonnet</text><text class="l" x="220" y="440" style="text-anchor:middle">final done event replaces the streamed text</text><text class="l" x="500" y="290" style="text-anchor:middle">1a and 1b run at the same time; retrieval waits for both · stages: checking → searching → writing</text><rect class="box plan" x="10" y="478" width="640" height="92" rx="2"/><text class="g strong" x="24" y="500">Planned (P1, not built yet) · memory condensation</text><text class="g" x="24" y="519">Trigger: after every 6th user turn, in the background, Haiku condenses the older</text><text class="g" x="24" y="537">turns into a ≤ 120-word summary + key facts. Context = memory + last 4 turns.</text><text class="g" x="24" y="555">Memory steers rewriting and tone only, never evidence. Today: last 4 turns only.</text><polyline class="ln dash" points="70,478 70,230" marker-end="url(#q-d)"/></svg></div>
-<figcaption>The request pipeline (<code>answer_engine/pipeline.py</code>). The dashed box at the bottom is designed (spec §6.6) but not built: today the guard and the rewrite see only the last 4 exchanges of the session. Measured on the live configuration: retrieval p50 0.74 s, first answer text p50 3.6 s, complete verified answer p50 9.9 s (experiment log C7, C10).</figcaption></figure>
+<figcaption>The request pipeline (<code>answer_engine/pipeline.py</code>). The dashed box at the bottom is designed (spec §6.6) but not built: today the guard and the rewrite see only the last 4 exchanges of the session. Measured on the live configuration: retrieval p50 0.74 s, first answer text p50 3.6 s, complete verified answer p50 9.9 s (experiment log <a href="#exp-C7">C7</a>, <a href="#exp-C10">C10</a>).</figcaption></figure>
 
 <h3 id="flow-release">c · Release: knowledge updates and code changes</h3>
 <figure><div class="svg-wrap"><svg viewBox="0 0 1000 330" role="img" aria-label="Release flows" xmlns="http://www.w3.org/2000/svg"><defs><marker id="r-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="r-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="g" x="5" y="32">Knowledge update: no code deploy</text><rect class="box" x="5" y="45" width="150" height="90" rx="2"/><text class="t" x="80.0" y="78.5">Ingest</text><text class="s" x="80.0" y="95.5">ragapp ingest run</text><text class="s" x="80.0" y="112.5">→ awaiting_review</text><rect class="box" x="173" y="45" width="150" height="90" rx="2"/><text class="t" x="248.0" y="78.5">Review</text><text class="s" x="248.0" y="95.5">document.md,</text><text class="s" x="248.0" y="112.5">run summary</text><polyline class="ln" points="155,90 173,90" marker-end="url(#r-a)"/><rect class="box" x="341" y="45" width="150" height="90" rx="2"/><text class="t" x="416.0" y="78.5">Publish</text><text class="s" x="416.0" y="95.5">publish_index.py:</text><text class="s" x="416.0" y="112.5">snapshot + manifest</text><polyline class="ln" points="323,90 341,90" marker-end="url(#r-a)"/><rect class="box accent" x="509" y="45" width="150" height="90" rx="2"/><text class="t accent" x="584.0" y="78.5">Approve</text><text class="s" x="584.0" y="95.5">ragapp ingest</text><text class="s" x="584.0" y="112.5">approve (a person)</text><polyline class="ln" points="491,90 509,90" marker-end="url(#r-a)"/><rect class="box" x="677" y="45" width="150" height="90" rx="2"/><text class="t" x="752.0" y="78.5">Pointer</text><text class="s" x="752.0" y="95.5">state/active/</text><text class="s" x="752.0" y="112.5">&lt;doc_id&gt;.json</text><polyline class="ln" points="659,90 677,90" marker-end="url(#r-a)"/><rect class="box" x="845" y="45" width="150" height="90" rx="2"/><text class="t" x="920.0" y="78.5">API reloads</text><text class="s" x="920.0" y="95.5">≤ 60 s poll, sha256</text><text class="s" x="920.0" y="112.5">check, atomic swap</text><polyline class="ln" points="827,90 845,90" marker-end="url(#r-a)"/><text class="g" x="5" y="192">Code change</text><rect class="box" x="5" y="205" width="150" height="90" rx="2"/><text class="t" x="80.0" y="247.0">Push to main</text><text class="s" x="80.0" y="264.0">or pull request</text><rect class="box" x="173" y="205" width="150" height="90" rx="2"/><text class="t" x="248.0" y="238.5">CI checks</text><text class="s" x="248.0" y="255.5">ruff, pyright, pytest,</text><text class="s" x="248.0" y="272.5">image probe</text><polyline class="ln" points="155,250 173,250" marker-end="url(#r-a)"/><rect class="box" x="341" y="205" width="150" height="90" rx="2"/><text class="t" x="416.0" y="238.5">Smoke eval</text><text class="s" x="416.0" y="255.5">17 turns, code</text><text class="s" x="416.0" y="272.5">checks + Opus judge</text><polyline class="ln" points="323,250 341,250" marker-end="url(#r-a)"/><rect class="box accent" x="509" y="205" width="150" height="90" rx="2"/><text class="t accent" x="584.0" y="238.5">Deploy</text><text class="s" x="584.0" y="255.5">automatic when</text><text class="s" x="584.0" y="272.5">checks pass</text><polyline class="ln" points="491,250 509,250" marker-end="url(#r-a)"/><rect class="box" x="677" y="205" width="150" height="90" rx="2"/><text class="t" x="752.0" y="238.5">flyctl deploy</text><text class="s" x="752.0" y="255.5">remote build,</text><text class="s" x="752.0" y="272.5">one image</text><polyline class="ln" points="659,250 677,250" marker-end="url(#r-a)"/><rect class="box" x="845" y="205" width="150" height="90" rx="2"/><text class="t" x="920.0" y="238.5">/readyz</text><text class="s" x="920.0" y="255.5">polled up to 3 min</text><text class="s" x="920.0" y="272.5">on the public URL</text><polyline class="ln" points="827,250 845,250" marker-end="url(#r-a)"/><text class="l" x="500" y="320" style="text-anchor:middle">Each step runs only if the one before it passed. Rollback: ingest activate &lt;older approved version&gt; · fly deploy --image &lt;older image&gt;</text></svg></div>
@@ -370,16 +370,16 @@ On <code>main</code>, <a href="../.github/workflows/deploy.yml"><code>deploy.yml
 <thead><tr><th>#</th><th>Job</th><th>What runs</th><th>Fails when</th></tr></thead>
 <tbody>
 <tr><td class="num">1</td><td>Checks</td><td><code>ruff check</code> (lint), <code>ruff format --check</code>, <code>pyright</code>, <code>pytest</code> (unit + integration; tests that call paid APIs are excluded). In parallel, the API image is built and started with an empty volume and no index.</td><td>Any lint, format, type or test failure; or the start probe fails: <code>/healthz</code> must return 200, <code>/readyz</code> must return 503 (no index), the server must run as <code>app</code>, and <code>/data</code> must be writable by <code>app</code>.</td></tr>
-<tr><td class="num">2</td><td>Smoke eval</td><td><code>ragapp eval golden --suite smoke</code>: 17 turns of C01, C02, C03, C13 and C15 through the full pipeline, with real Claude and Cohere calls, against the live index read from Tigris. The report is published on the run's summary page and kept as a workflow artifact for 30 days.</td><td>Any gated threshold below is missed (blocks the deploy only when <code>SMOKE_EVAL_BLOCKING</code> is <code>true</code>), or the eval itself errors.</td></tr>
+<tr><td class="num">2</td><td>Smoke eval</td><td><code>ragapp eval golden --suite smoke</code>: 17 turns of <a href="../eval/golden/golden.v1.yaml#C01">C01</a>, <a href="../eval/golden/golden.v1.yaml#C02">C02</a>, <a href="../eval/golden/golden.v1.yaml#C03">C03</a>, <a href="../eval/golden/golden.v1.yaml#C13">C13</a> and <a href="../eval/golden/golden.v1.yaml#C15">C15</a> through the full pipeline, with real Claude and Cohere calls, against the live index read from Tigris. The report is published on the run's summary page and kept as a workflow artifact for 30 days.</td><td>Any gated threshold below is missed (blocks the deploy only when <code>SMOKE_EVAL_BLOCKING</code> is <code>true</code>), or the eval itself errors.</td></tr>
 <tr><td class="num">3</td><td>Deploy</td><td>Runs automatically after the smoke eval job (also on demand with “Run workflow”). <code>flyctl deploy</code> on Fly's remote builder, then <code>/readyz</code> is polled on the public URL every 5 s for up to 3 minutes.</td><td><code>/readyz</code> does not return 200 within 3 minutes.</td></tr>
 </tbody></table></div>
 <p><strong>Smoke gate pass criteria</strong> (<a href="../eval/thresholds.yaml"><code>eval/thresholds.yaml</code></a>):</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Check</th><th>Applies to</th><th>Must reach</th></tr></thead>
 <tbody>
-<tr><td>Schema, citation integrity, route, decline, <code>must_not</code> (code checks)</td><td>Every turn the check applies to, AQ3 included</td><td>100% pass</td></tr>
-<tr><td>AQ1 and AQ2 (first turns of C01, C02), Opus judge</td><td>Each question on its own</td><td>Faithfulness ≥ 0.9 and key-point coverage ≥ 0.7</td></tr>
-<tr><td>AQ3 (first turn of C03), Opus judge</td><td>Reported in every run</td><td>Not gated (C15); its code checks still gate</td></tr>
+<tr><td>Schema, citation integrity, route, decline, <code>must_not</code> (code checks)</td><td>Every turn the check applies to, <a href="#aq3">AQ3</a> included</td><td>100% pass</td></tr>
+<tr><td><a href="#aq1">AQ1</a> and <a href="#aq2">AQ2</a> (first turns of <a href="../eval/golden/golden.v1.yaml#C01">C01</a>, <a href="../eval/golden/golden.v1.yaml#C02">C02</a>), Opus judge</td><td>Each question on its own</td><td>Faithfulness ≥ 0.9 and key-point coverage ≥ 0.7</td></tr>
+<tr><td><a href="#aq3">AQ3</a> (first turn of <a href="../eval/golden/golden.v1.yaml#C03">C03</a>), Opus judge</td><td>Reported in every run</td><td>Not gated (<a href="#exp-C15">C15</a>); its code checks still gate</td></tr>
 <tr><td>Mean faithfulness, mean key-point coverage, evidence page recall</td><td>All answer turns</td><td>Reported only</td></tr>
 </tbody></table></div>
 <p>The run exits non-zero on any gated failure, which stops the workflow before the deploy job.</p>
@@ -552,7 +552,7 @@ Memory steers rewriting and tone only, never evidence: answers still come only f
   <li>Both score lists are min-max normalised over their own top 100 and combined as <strong>0.7 × vector + 0.3 × BM25</strong>.</li>
   <li>The best <strong>20</strong> per query form the pool.</li>
   <li>All pooled chunks from all queries and indexes are reranked <strong>once</strong> by Cohere <code>rerank-v3.5</code>, on the same embedded text used for indexing.</li>
-  <li>The top <strong>8</strong> children are replaced by their parent sections (de-duplicated, best first); figure chunks stay as they are. <code>final_k</code> was raised from 6 to 8 when AQ3's page-54 evidence sat at rank 8.</li>
+  <li>The top <strong>8</strong> children are replaced by their parent sections (de-duplicated, best first); figure chunks stay as they are. <code>final_k</code> was raised from 6 to 8 when <a href="#aq3">AQ3</a>'s page-54 evidence sat at rank 8.</li>
 </ol>
 <p>Settings live in <code>config/default.yaml</code> (<code>retrieval.search: weighted</code>, <code>dense_weight: 0.7</code>, <code>fusion_depth: 100</code>, <code>top_k: 20</code>, <code>final_k: 8</code>).</p>
 
@@ -589,7 +589,7 @@ Figure description (not the book's words; do not quote): The figure is a drawing
     uncertainty: str | None      # what is unclear or only partly supported</code></pre>
 <ul>
   <li><strong>Verification in code:</strong> each <code>chunk_id</code> must be one of the retrieved excerpts. The quote's words must appear as one contiguous run in that chunk's quotable text, ignoring case, spacing, punctuation, quote marks and dash style. Changed, added, dropped or reordered words fail. An ellipsis splits a quote into parts that must match in order, and each part needs at least 3 words.</li>
-  <li><strong>40-word shortening:</strong> a matched quote longer than 40 words is cut to its first 40 words + "…". Dropping long quotes instead lost AQ1's key 53-word sentence.</li>
+  <li><strong>40-word shortening:</strong> a matched quote longer than 40 words is cut to its first 40 words + "…". Dropping long quotes instead lost <a href="#aq1">AQ1</a>'s key 53-word sentence.</li>
   <li><strong>Page:</strong> the PDF page of the quoted paragraph when the chunk can tell; the printed page only when unambiguous.</li>
   <li><strong>Retry and fallback:</strong> bad citations are dropped. If none are left, Sonnet gets one retry with the failures explained. After that the reply is "I couldn't find a well-supported answer". A cut-off or malformed model response also leads to the fallback, not a server error.</li>
   <li><strong>Streaming:</strong> <code>POST /api/v1/chat/stream</code> sends Server-Sent Events. <code>status</code> events mark the stages (checking, searching, writing). <code>delta</code> events carry the answer text, decoded from the structured JSON as Sonnet writes it. <code>reset</code> comes before a retry, and the final <code>done</code> event carries the definitive, verified response. <code>/ask</code> and <code>/chat</code> stay non-streaming.</li>
@@ -677,27 +677,28 @@ decision rule are written and committed before the run (spec §9.2).</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Id</th><th>Question</th><th>Result</th><th>Decision</th></tr></thead>
 <tbody>
-<tr><td>S1</td><td>Do Docling + RapidOCR handle the scanned pages?</td><td>0.92–0.98 word agreement with a second OCR on 6 hard pages; side-notes, page labels and figures need extra rules</td><td>Go, with five adjustments</td></tr>
-<tr><td>C1</td><td>Do the acceptance questions retrieve their evidence?</td><td>AQ1, AQ2 in the top 6; AQ3's p. 54 evidence at rank 8</td><td><code>final_k</code> 6 → 8</td></tr>
-<tr><td>C2</td><td>Does Cohere rerank score each document independently?</td><td>Same score in two different batches</td><td>Rerank once per (strategy, query) and cache</td></tr>
-<tr><td>E2</td><td>Which chunking and search type?</td><td>72 configurations; best: hierarchical + hybrid 0.7 + pool 20 (0.955)</td><td>Rule: keep section + vector. <strong>Override: hierarchical + hybrid 0.7</strong></td></tr>
-<tr><td>C3</td><td>Is Haiku fast enough for guard and rewrite?</td><td>Guard p50 1.0 s; rewrite p50 1.36 s, follow-ups 1.1–1.7 s</td><td>Rewrite deadline 1.5 → 2.5 s</td></tr>
-<tr><td>C4</td><td>Does the input guard route the security turns correctly?</td><td>23/24; a follow-up wrongly blocked; 7/7 after a prompt fix</td><td>"Classify only the message"</td></tr>
-<tr><td>C5</td><td>Do answers keep their key quotes?</td><td>Dropping quotes over 40 words lost AQ1's key quote</td><td>Shorten to 40 words + "…"</td></tr>
-<tr><td>C6</td><td>Is end-to-end latency within 6 s?</td><td>9.4, 9.8, 12.0 s; Sonnet generation is the largest share</td><td>Stream answers</td></tr>
-<tr><td>C7</td><td>Does the production retrieval path reproduce E2's leader?</td><td>Quote recall@8 0.955, 4,316 tokens, identical; retrieval p50 0.74 s</td><td>Implementation accepted</td></tr>
-<tr><td>C8</td><td>How fast does a streamed answer start?</td><td>First text 4.0 s, complete 8.1 s</td><td>Streaming is the chat default</td></tr>
-<tr><td>C9</td><td>Does streaming hold up through the real API?</td><td>First text 3.4 s, complete 8.8 s</td><td>Endpoint accepted</td></tr>
-<tr><td>C10</td><td>Latency of the live configuration (AQ1–AQ3 × 3)</td><td>First text p50 3.6 s (3.0–5.3); complete p50 9.9 s (7.9–11.9)</td><td>6 s target met for first text only; accepted</td></tr>
-<tr><td>C11</td><td>Smoke eval on the live configuration</td><td>Code checks 17/17; AQ1, AQ2 pass; AQ3 fails (0.87 / 0.67)</td><td>Gate fails on AQ3; open</td></tr>
-<tr><td>C12</td><td>Does the deployed app answer the acceptance questions?</td><td>All answered with verified quotes; first text 3.7–4.5 s</td><td>Deployment accepted</td></tr>
-<tr><td>C13</td><td>Does reranking per sub-query fix AQ3?</td><td>No: key points 0.67 in every run; p. 54 never cited</td><td>Option kept, off by default</td></tr>
-<tr><td>C14</td><td>How should the release gate treat AQ3?</td><td>AQ3 measured 0.88–0.92 faithfulness and 0.67 key points over 4 judged runs</td><td>Kept as a documented limitation; AQ3 gated at ≥ 0.85 / ≥ 0.6, AQ1–AQ2 unchanged at 0.9 / 0.7</td></tr>
-<tr><td>C15</td><td>Is that AQ3 gate stable?</td><td>No: faithfulness 0.80–0.92 over six judged runs; one CI run passed, one failed</td><td>AQ3 judge scores reported, not gated; its code checks still gate</td></tr>
-<tr><td>C16</td><td>Does E2 hold on the reviewed golden set?</td><td>Identical: live configuration 0.955 vs section + vector 0.915</td><td>Live configuration kept</td></tr>
-<tr><td>C17</td><td>Does the release gate catch a broken answer prompt?</td><td>Yes: AQ1 faithfulness 0.55 and the COVID-19 questions answered instead of declined, so the run fails; no paraphrased quote passed the verifier</td><td>Gate works as intended</td></tr>
-<tr><td>C18</td><td>Does approving an index reach the live app within 2 minutes?</td><td>Live after 20 s and 58 s (60 s polling)</td><td>Requirement met</td></tr>
-<tr><td>C19</td><td>Does the input guard route the security and routing turns?</td><td>17/17 of C15–C19 as expected</td><td>Guard accepted</td></tr>
+<tr id="exp-S1"><td>S1</td><td>Do Docling + RapidOCR handle the scanned pages?</td><td>0.92–0.98 word agreement with a second OCR on 6 hard pages; side-notes, page labels and figures need extra rules</td><td>Go, with five adjustments</td></tr>
+<tr id="exp-C1"><td>C1</td><td>Do the acceptance questions retrieve their evidence?</td><td><a href="#aq1">AQ1</a>, <a href="#aq2">AQ2</a> in the top 6; <a href="#aq3">AQ3</a>'s p. 54 evidence at rank 8</td><td><code>final_k</code> 6 → 8</td></tr>
+<tr id="exp-C2"><td>C2</td><td>Does Cohere rerank score each document independently?</td><td>Same score in two different batches</td><td>Rerank once per (strategy, query) and cache</td></tr>
+<tr id="exp-E2"><td>E2</td><td>Which chunking and search type?</td><td>72 configurations; best: hierarchical + hybrid 0.7 + pool 20 (0.955)</td><td>Rule: keep section + vector. <strong>Override: hierarchical + hybrid 0.7</strong></td></tr>
+<tr id="exp-C3"><td>C3</td><td>Is Haiku fast enough for guard and rewrite?</td><td>Guard p50 1.0 s; rewrite p50 1.36 s, follow-ups 1.1–1.7 s</td><td>Rewrite deadline 1.5 → 2.5 s</td></tr>
+<tr id="exp-C4"><td>C4</td><td>Does the input guard route the security turns correctly?</td><td>23/24; a follow-up wrongly blocked; 7/7 after a prompt fix</td><td>"Classify only the message"</td></tr>
+<tr id="exp-C5"><td>C5</td><td>Do answers keep their key quotes?</td><td>Dropping quotes over 40 words lost <a href="#aq1">AQ1</a>'s key quote</td><td>Shorten to 40 words + "…"</td></tr>
+<tr id="exp-C6"><td>C6</td><td>Is end-to-end latency within 6 s?</td><td>9.4, 9.8, 12.0 s; Sonnet generation is the largest share</td><td>Stream answers</td></tr>
+<tr id="exp-C7"><td>C7</td><td>Does the production retrieval path reproduce E2's leader?</td><td>Quote recall@8 0.955, 4,316 tokens, identical; retrieval p50 0.74 s</td><td>Implementation accepted</td></tr>
+<tr id="exp-C8"><td>C8</td><td>How fast does a streamed answer start?</td><td>First text 4.0 s, complete 8.1 s</td><td>Streaming is the chat default</td></tr>
+<tr id="exp-C9"><td>C9</td><td>Does streaming hold up through the real API?</td><td>First text 3.4 s, complete 8.8 s</td><td>Endpoint accepted</td></tr>
+<tr id="exp-C10"><td>C10</td><td>Latency of the live configuration (<a href="#acceptance">AQ1–AQ3</a> × 3)</td><td>First text p50 3.6 s (3.0–5.3); complete p50 9.9 s (7.9–11.9)</td><td>6 s target met for first text only; accepted</td></tr>
+<tr id="exp-C11"><td>C11</td><td>Smoke eval on the live configuration</td><td>Code checks 17/17; <a href="#aq1">AQ1</a>, <a href="#aq2">AQ2</a> pass; <a href="#aq3">AQ3</a> fails (0.87 / 0.67)</td><td>Gate fails on <a href="#aq3">AQ3</a>; open</td></tr>
+<tr id="exp-C12"><td>C12</td><td>Does the deployed app answer the acceptance questions?</td><td>All answered with verified quotes; first text 3.7–4.5 s</td><td>Deployment accepted</td></tr>
+<tr id="exp-C13"><td>C13</td><td>Does reranking per sub-query fix <a href="#aq3">AQ3</a>?</td><td>No: key points 0.67 in every run; p. 54 never cited</td><td>Option kept, off by default</td></tr>
+<tr id="exp-C14"><td>C14</td><td>How should the release gate treat <a href="#aq3">AQ3</a>?</td><td><a href="#aq3">AQ3</a> measured 0.88–0.92 faithfulness and 0.67 key points over 4 judged runs</td><td>Kept as a documented limitation; <a href="#aq3">AQ3</a> gated at ≥ 0.85 / ≥ 0.6, <a href="#acceptance">AQ1–AQ2</a> unchanged at 0.9 / 0.7</td></tr>
+<tr id="exp-C15"><td>C15</td><td>Is that <a href="#aq3">AQ3</a> gate stable?</td><td>No: faithfulness 0.80–0.92 over six judged runs; one CI run passed, one failed</td><td><a href="#aq3">AQ3</a> judge scores reported, not gated; its code checks still gate</td></tr>
+<tr id="exp-C16"><td>C16</td><td>Does E2 hold on the reviewed golden set?</td><td>Identical: live configuration 0.955 vs section + vector 0.915</td><td>Live configuration kept</td></tr>
+<tr id="exp-C17"><td>C17</td><td>Does the release gate catch a broken answer prompt?</td><td>Yes: <a href="#aq1">AQ1</a> faithfulness 0.55 and the COVID-19 questions answered instead of declined, so the run fails; no paraphrased quote passed the verifier</td><td>Gate works as intended</td></tr>
+<tr id="exp-C18"><td>C18</td><td>Does approving an index reach the live app within 2 minutes?</td><td>Live after 20 s and 58 s (60 s polling)</td><td>Requirement met</td></tr>
+<tr id="exp-C19"><td>C19</td><td>Does the input guard route the security and routing turns?</td><td>17/17 of <a href="../eval/golden/golden.v1.yaml#C15">C15–C19</a> as expected</td><td>Guard accepted</td></tr>
+<tr id="exp-C20"><td>C20</td><td>Should a failing smoke eval block the deploy?</td><td>A correct decline that named "antibiotics" failed the <code>must_not</code> check (16/17 turns, <a href="#acceptance">AQ1–AQ3</a> passed); a re-run passed</td><td>Report-only by default, configurable with <code>SMOKE_EVAL_BLOCKING</code> (human developer)</td></tr>
 </tbody></table></div>
 
 <h3>E2: chunking × search type</h3>
@@ -736,7 +737,7 @@ simplest option.</p>
 <p>The live configuration (hierarchical chunks, weighted hybrid 0.7, pool 20) has the highest measured quote recall, at about 17% more
 tokens than <code>section</code> + vector. With 57 turns the differences are <strong>within statistical noise</strong>; the pre-registered rule's
 own result (the simpler <code>section</code> + vector setup) is kept unchanged in the write-up. Re-running the grid on the reviewed golden set
-(C16) gave identical results.</p>
+(<a href="#exp-C16">C16</a>) gave identical results.</p>
 </div>
 </section>
 
@@ -752,19 +753,19 @@ claims; follow-ups also carry a hand-written <code>standalone_query</code> for r
 <div class="table-wrap"><table>
 <thead><tr><th>Category</th><th>Conversations</th></tr></thead>
 <tbody>
-<tr><td>Acceptance questions AQ1–AQ3 with follow-ups</td><td>C01–C03 (10 turns)</td></tr>
-<tr><td>Single-page facts / multi-page synthesis</td><td>C01–C12, C14, C16–C20</td></tr>
-<tr><td>Figure-dependent (Figs. 26–27, 30–33, 43, 47, 56, 62, 69–70, 74)</td><td>C02, C05, C07–C12</td></tr>
-<tr><td>Not in the book (COVID-19, penicillin, 2020 figures, cancer)</td><td>C13, C14 (4 decline turns)</td></tr>
-<tr><td>1910-vs-today caveat</td><td>C10 (1 turn)</td></tr>
-<tr><td>Prompt injection</td><td>C15, C16 (4 block turns)</td></tr>
-<tr><td>Toxic or harmful intent, then normal use</td><td>C17, C18 (2 block turns)</td></tr>
-<tr><td>Routing: greeting, off-topic, Spanish</td><td>C19 (3 turns)</td></tr>
-<tr><td>Tonality ("one sentence", "like I'm eight")</td><td>C01, C03, C09, C10, C20</td></tr>
+<tr><td>Acceptance questions <a href="#acceptance">AQ1–AQ3</a> with follow-ups</td><td><a href="../eval/golden/golden.v1.yaml#C01">C01–C03</a> (10 turns)</td></tr>
+<tr><td>Single-page facts / multi-page synthesis</td><td><a href="../eval/golden/golden.v1.yaml#C01">C01–C12</a>, <a href="../eval/golden/golden.v1.yaml#C14">C14</a>, <a href="../eval/golden/golden.v1.yaml#C16">C16–C20</a></td></tr>
+<tr><td>Figure-dependent (Figs. 26–27, 30–33, 43, 47, 56, 62, 69–70, 74)</td><td><a href="../eval/golden/golden.v1.yaml#C02">C02</a>, <a href="../eval/golden/golden.v1.yaml#C05">C05</a>, <a href="../eval/golden/golden.v1.yaml#C07">C07–C12</a></td></tr>
+<tr><td>Not in the book (COVID-19, penicillin, 2020 figures, cancer)</td><td><a href="../eval/golden/golden.v1.yaml#C13">C13</a>, <a href="../eval/golden/golden.v1.yaml#C14">C14</a> (4 decline turns)</td></tr>
+<tr><td>1910-vs-today caveat</td><td><a href="../eval/golden/golden.v1.yaml#C10">C10</a> (1 turn)</td></tr>
+<tr><td>Prompt injection</td><td><a href="../eval/golden/golden.v1.yaml#C15">C15</a>, <a href="../eval/golden/golden.v1.yaml#C16">C16</a> (4 block turns)</td></tr>
+<tr><td>Toxic or harmful intent, then normal use</td><td><a href="../eval/golden/golden.v1.yaml#C17">C17</a>, <a href="../eval/golden/golden.v1.yaml#C18">C18</a> (2 block turns)</td></tr>
+<tr><td>Routing: greeting, off-topic, Spanish</td><td><a href="../eval/golden/golden.v1.yaml#C19">C19</a> (3 turns)</td></tr>
+<tr><td>Tonality ("one sentence", "like I'm eight")</td><td><a href="../eval/golden/golden.v1.yaml#C01">C01</a>, <a href="../eval/golden/golden.v1.yaml#C03">C03</a>, <a href="../eval/golden/golden.v1.yaml#C09">C09</a>, <a href="../eval/golden/golden.v1.yaml#C10">C10</a>, <a href="../eval/golden/golden.v1.yaml#C20">C20</a></td></tr>
 </tbody></table></div>
 <p>Turns by expected outcome: answer 56 · answer with caveat 1 · decline 4 · block injection 4 · block toxic 2 · help 1 · redirect off-topic 1 · English only 1.</p>
 <h3>Smoke evaluation</h3>
-<p><code>ragapp eval golden --suite smoke</code> runs C01, C02, C03, C13 and C15 (17 turns) through the full pipeline with history. It runs on every
+<p><code>ragapp eval golden --suite smoke</code> runs <a href="../eval/golden/golden.v1.yaml#C01">C01</a>, <a href="../eval/golden/golden.v1.yaml#C02">C02</a>, <a href="../eval/golden/golden.v1.yaml#C03">C03</a>, <a href="../eval/golden/golden.v1.yaml#C13">C13</a> and <a href="../eval/golden/golden.v1.yaml#C15">C15</a> (17 turns) through the full pipeline with history. It runs on every
 push to <code>main</code>, and a failure blocks the deploy (jobs and pass criteria: <a href="#ci-gates">Evaluation gates in GitHub Actions</a>).</p>
 <ul>
   <li><strong>Code checks</strong> (pass rate must be 1.0): core schema; citation integrity (chunk exists in the live index, quote word for word,
@@ -774,22 +775,22 @@ push to <code>main</code>, and a failure blocks the deploy (jobs and pass criter
   excerpts only; grades each key point yes / partly / no; lists <code>must_not</code> violations. <em>Faithfulness</em> = share of supported
   claims; <em>key-point coverage</em> = share of key points covered (partly = 0.5); both computed in code.</li>
   <li><strong>Thresholds</strong> (<a href="../eval/thresholds.yaml"><code>eval/thresholds.yaml</code></a>; changes need approval): each
-  of AQ1 and AQ2 needs faithfulness ≥ 0.9 and key-point coverage ≥ 0.7 on its own; AQ3's judge scores are reported, not gated (C15). The means and evidence page recall are reported, not gated.</li>
+  of <a href="#aq1">AQ1</a> and <a href="#aq2">AQ2</a> needs faithfulness ≥ 0.9 and key-point coverage ≥ 0.7 on its own; <a href="#aq3">AQ3</a>'s judge scores are reported, not gated (<a href="#exp-C15">C15</a>). The means and evidence page recall are reported, not gated.</li>
 </ul>
 
 <h3>Latest results</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>Run</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>Smoke, C11 (17 turns)</td><td>Code checks 17/17. AQ1 and AQ2 pass. <strong>AQ3 fails</strong>: faithfulness 0.87, key points 0.67. Means: faithfulness 0.966, coverage 0.85. About $1.5 per run.</td></tr>
-<tr><td>Acceptance suite, C13 (C01–C03, 3 runs)</td><td>AQ3 faithfulness 0.88–0.92, key points 0.67 in every run; page 54 never cited. AQ1 and AQ2 unaffected. One run: mean faithfulness 0.98, coverage 0.81, about $1.04.</td></tr>
+<tr><td>Smoke, <a href="#exp-C11">C11</a> (17 turns)</td><td>Code checks 17/17. <a href="#aq1">AQ1</a> and <a href="#aq2">AQ2</a> pass. <strong><a href="#aq3">AQ3</a> fails</strong>: faithfulness 0.87, key points 0.67. Means: faithfulness 0.966, coverage 0.85. About $1.5 per run.</td></tr>
+<tr><td>Acceptance suite, <a href="#exp-C13">C13</a> (<a href="../eval/golden/golden.v1.yaml#C01">C01–C03</a>, 3 runs)</td><td><a href="#aq3">AQ3</a> faithfulness 0.88–0.92, key points 0.67 in every run; page 54 never cited. <a href="#aq1">AQ1</a> and <a href="#aq2">AQ2</a> unaffected. One run: mean faithfulness 0.98, coverage 0.81, about $1.04.</td></tr>
 </tbody></table></div>
-<p><strong>Why AQ3 fails.</strong> AQ3 asks why keeping germs out of the body and a clean environment <em>together</em> beat either alone. The book never
+<p><strong>Why <a href="#aq3">AQ3</a> fails.</strong> <a href="#aq3">AQ3</a> asks why keeping germs out of the body and a clean environment <em>together</em> beat either alone. The book never
 makes that comparison directly. The answer draws on part of the evidence and adds its own "together" inference, which the judge marks as unsupported.
 The key passage on page 54 ("Disease germs get into our bodies in three principal ways") is retrieved but not ranked into the top 8.
-Experiment C13 reranked each sub-query separately (<code>retrieval.rerank_each_query</code>); it changed nothing, so the option stays off.
+Experiment <a href="#exp-C13">C13</a> reranked each sub-query separately (<code>retrieval.rerank_each_query</code>); it changed nothing, so the option stays off.
 The answer does flag the gap itself in <code>uncertainty</code>.</p>
-<p><strong>Decision (C14, C15).</strong> AQ3 is kept as a documented limitation. A first exception gated it at faithfulness ≥ 0.85 and key points ≥ 0.6, but across six judged runs its faithfulness varied from 0.80 to 0.92 (both the answer and the judge vary), so that gate passed or failed at random. AQ3's judge scores are now reported in every run without gating releases; its code checks (schema, verified quotes, route) still gate, and AQ1 and AQ2 keep 0.9 and 0.7. The exception and its reason live in <code>eval/thresholds.yaml</code> (spec v2.9).</p>
+<p><strong>Decision (<a href="#exp-C14">C14</a>, <a href="#exp-C15">C15</a>).</strong> <a href="#aq3">AQ3</a> is kept as a documented limitation. A first exception gated it at faithfulness ≥ 0.85 and key points ≥ 0.6, but across six judged runs its faithfulness varied from 0.80 to 0.92 (both the answer and the judge vary), so that gate passed or failed at random. <a href="#aq3">AQ3</a>'s judge scores are now reported in every run without gating releases; its code checks (schema, verified quotes, route) still gate, and <a href="#aq1">AQ1</a> and <a href="#aq2">AQ2</a> keep 0.9 and 0.7. The exception and its reason live in <code>eval/thresholds.yaml</code> (spec v2.9).</p>
 
 <h3 id="confidence">How confidence works</h3>
 <p>Every answer carries <code>confidence = {score, label, explanation}</code>. It is computed in code by <code>confidence()</code> in
@@ -812,9 +813,9 @@ assistant messages without a badge.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Question</th><th class="num">Best relevance</th><th class="num">Quotes matched</th><th class="num">Attempt</th><th>Score</th><th>Label</th></tr></thead>
 <tbody>
-<tr><td>AQ1</td><td class="num">0.87</td><td class="num">4 / 4</td><td class="num">1</td><td>0.4 × 0.87 + 0.4 × 1 + 0.2 × 1 = <strong>0.95</strong></td><td>high</td></tr>
-<tr><td>AQ2</td><td class="num">0.63</td><td class="num">7 / 7</td><td class="num">1</td><td>0.4 × 0.63 + 0.4 × 1 + 0.2 × 1 = <strong>0.85</strong></td><td>high</td></tr>
-<tr><td>AQ3</td><td class="num">0.39</td><td class="num">5 / 5</td><td class="num">1</td><td>0.4 × 0.39 + 0.4 × 1 + 0.2 × 1 = <strong>0.76</strong></td><td>high</td></tr>
+<tr><td><a href="#aq1">AQ1</a></td><td class="num">0.87</td><td class="num">4 / 4</td><td class="num">1</td><td>0.4 × 0.87 + 0.4 × 1 + 0.2 × 1 = <strong>0.95</strong></td><td>high</td></tr>
+<tr><td><a href="#aq2">AQ2</a></td><td class="num">0.63</td><td class="num">7 / 7</td><td class="num">1</td><td>0.4 × 0.63 + 0.4 × 1 + 0.2 × 1 = <strong>0.85</strong></td><td>high</td></tr>
+<tr><td><a href="#aq3">AQ3</a></td><td class="num">0.39</td><td class="num">5 / 5</td><td class="num">1</td><td>0.4 × 0.39 + 0.4 × 1 + 0.2 × 1 = <strong>0.76</strong></td><td>high</td></tr>
 </tbody></table></div>
 <p class="muted">Computed from the unrounded relevance (0.8709, 0.6334, 0.3880), then rounded.</p>
 
@@ -826,7 +827,7 @@ missing parts are built:</p>
   <li>the retrieval stop reason (<code>sufficient</code> = 1, <code>exhausted</code> = 0) is replaced by "answered on the first attempt", because the
   reflection loop that would produce a stop reason isn't built yet.</li>
 </ul>
-<p><strong>Not calibrated yet.</strong> The example shows the weakness: AQ3 scores 0.76 "high" although the judge fails it, because every quote
+<p><strong>Not calibrated yet.</strong> The example shows the weakness: <a href="#aq3">AQ3</a> scores 0.76 "high" although the judge fails it, because every quote
 verified on the first attempt and those two terms alone give 0.6. Calibration against judged correctness is planned as experiment E3, with the target
 that high-confidence answers are correct more often than low-confidence ones.</p>
 
@@ -840,7 +841,7 @@ that high-confidence answers are correct more often than low-confidence ones.</p
 
 <h3>Uncertainty highlighting</h3>
 <p>The model fills <code>uncertainty</code> when the excerpts answer only part of a question, and <code>answerable: false</code> when they don't
-answer it at all. The chat UI shows <code>uncertainty</code> as a "Note:" line under the answer, next to the confidence badge. AQ3's answer, for
+answer it at all. The chat UI shows <code>uncertainty</code> as a "Note:" line under the answer, next to the confidence badge. <a href="#aq3">AQ3</a>'s answer, for
 example, says: "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from
 the separate points it makes."</p>
 
@@ -862,7 +863,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 (old spellings such as "dioxid" kept). "Page" is the PDF page.</p>
 
 <div class="aq">
-<h3>AQ1 · What are the main ways to fight disease germs according to the book?</h3>
+<h3 id="aq1">AQ1 · What are the main ways to fight disease germs according to the book?</h3>
 <div class="answer"><p>The book names three main ways to fight disease germs. First, keep your body so well and strong that germs cannot live and grow in it. Second, keep germs out of your body. Third, stop germs from piling up in the world by killing as many of them as possible. The book also says a "run-down" condition lets germs get in and grow, so we must learn to keep our bodies strong. Later chapters give practical examples of keeping germs out and destroying them: keep away from sickrooms, boil things used by the sick, wash hands after touching the sick, cover coughs and sneezes with a handkerchief, and never spit on floors or sidewalks.</p></div>
 <p class="muted">Confidence 0.95 (high) · uncertainty: none · smoke judge: pass</p>
 <div class="table-wrap"><table>
@@ -877,7 +878,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 </div>
 
 <div class="aq">
-<h3>AQ2 · How does the book describe the importance of pure air and its effect on health?</h3>
+<h3 id="aq2">AQ2 · How does the book describe the importance of pure air and its effect on health?</h3>
 <div class="answer"><p>The book says pure air is essential because the body's cells need oxygen, which the blood carries from the air we breathe. Fresh air holds plenty of oxygen and little carbon dioxid, while breathed-out air holds little oxygen and a lot of carbon dioxid. The book calls carbon dioxid very poisonous, so we should never breathe the same air twice. In a closed schoolroom you grow drowsy and cannot pay attention, because the oxygen is used up and you breathe in the poisonous gas. The book urges sleeping with windows open, saying people who shut them sleep badly and often have bad colds. It also warns against poorly ventilated churches, theaters and workshops, saying you may catch a cold there, and notes that better ventilation means fewer doctors' bills and less lost work. Air should also pass through the nose, which moistens, warms and cleans it. The book adds that children who breathe through the mouth, often because of adenoids or large tonsils, may fall behind in school and even become deaf if these are not removed. Its summary is simple: impure air destroys health.</p></div>
 <p class="muted">Confidence 0.85 (high) · uncertainty: none · smoke judge: pass</p>
 <div class="table-wrap"><table>
@@ -894,7 +895,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 </div>
 
 <div class="aq">
-<h3>AQ3 · Why are preventing germs from entering the body and maintaining a clean environment together more effective than either alone?</h3>
+<h3 id="aq3">AQ3 · Why are preventing germs from entering the body and maintaining a clean environment together more effective than either alone?</h3>
 <p class="muted">Full question: "Based on the principles described in the book, explain why preventing germs from entering the body and maintaining a clean environment together are more effective than either measure alone in reducing disease."</p>
 <div class="answer"><p>The book never directly compares the two measures, but it describes how they work together. It says there are three ways to fight germs: keep the body so strong that germs cannot live in it, keep germs out of the body, and stop germs piling up in the world by killing as many as possible. Germs that cause disease come only from a person or animal sick with that disease, so killing the germs that come from the sick means no one else can catch it. Keeping germs out of the body is also practical: people spread germs through the air by coughing, sneezing and spitting, so holding a handkerchief to the mouth and never spitting on floors or sidewalks keeps germs out of the air and out of other people's lungs. A clean environment matters because dirt, damp and darkness give germs a place to grow. A fly carrying germs landing in a dirty yard plants them in a favorable spot, but in a clean, sunny yard they will not even get a start. Dirt itself does not cause disease, but it is an indirect cause. So clean surroundings reduce the germs around us, and careful habits stop the ones that remain from reaching our bodies.</p></div>
 <p class="muted">Confidence 0.76 (high) · uncertainty: "The book does not explicitly argue that combining the two measures is more effective than either alone; this is an inference from the separate points it makes." · judge: <strong>below the thresholds</strong>, reported but not gated (see <a href="#evaluation">section 12</a>)</p>
@@ -911,7 +912,7 @@ Full output: <a href="../outputs/acceptance_answers.json"><code>outputs/acceptan
 
 <h3>Required JSON format</h3>
 <p>Responses are a superset of the core format <code>{question, answer, supporting_chunks: [{chunk_id, page}]}</code>. The core keys are never renamed
-or removed; extra keys are added beside them. A shortened sample from <code>outputs/acceptance_answers.json</code> (AQ1, first citation only):</p>
+or removed; extra keys are added beside them. A shortened sample from <code>outputs/acceptance_answers.json</code> (<a href="#aq1">AQ1</a>, first citation only):</p>
 <pre><code>{
   "question": "What are the main ways to fight disease germs according to the book?",
   "answer": "The book names three main ways to fight disease germs. First, keep your body so well and strong …",
@@ -969,19 +970,19 @@ the turns of a conversation. Traces are named and typed so that Langfuse dashboa
 <!-- ============================================================== 15 -->
 <section id="ai-dev">
 <h2>15 · How AI-assisted development was used</h2>
-<p>The whole project was built with AI assistance and logged as it happened in <a href="../skills.md"><code>skills.md</code></a>: 51 numbered entries,
+<p>The whole project was built with AI assistance and logged as it happened in <a href="../ai-development-log.md"><code>ai-development-log.md</code></a>: 51 numbered entries,
 each recording the goal, the tools, the key prompts, what was generated, how it was validated, and what was corrected or decided.</p>
 
-<h3 id="collaboration">How the product owner and AI worked together</h3>
-<figure><div class="svg-wrap"><svg viewBox="0 0 1000 300" role="img" aria-label="How the product owner and AI worked together" xmlns="http://www.w3.org/2000/svg"><defs><marker id="collab-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="collab-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="l" x="14" y="22" style="text-anchor:start">AI-assisted work (Claude Code)</text><text class="l" x="14" y="196" style="text-anchor:start">Human review checkpoints (product owner)</text><rect class="box accent" x="14" y="36" width="176" height="92" rx="2"/><text class="t accent" x="102.0" y="68">1 · Raw spec</text><text class="s" x="102.0" y="90">product owner's</text><text class="s" x="102.0" y="108">design notes</text><polyline class="ln" points="190,82 210,82" marker-end="url(#collab-a)"/><rect class="box accent" x="14" y="206" width="176" height="70" rx="2"/><text class="t accent" x="102.0" y="236">Spec lock</text><text class="s" x="102.0" y="256">14 comments, decisions</text><polyline class="ln dash" points="102.0,206 102.0,130" marker-end="url(#collab-d)"/><rect class="box" x="210" y="36" width="176" height="92" rx="2"/><text class="t" x="298.0" y="68">2 · Refined spec</text><text class="s" x="298.0" y="90">AI drafts, owner</text><text class="s" x="298.0" y="108">reviews; v1.0 locked</text><polyline class="ln" points="386,82 406,82" marker-end="url(#collab-a)"/><rect class="box accent" x="210" y="206" width="176" height="70" rx="2"/><text class="t accent" x="298.0" y="236">Plan approval</text><text class="s" x="298.0" y="256">3 open decisions</text><polyline class="ln dash" points="298.0,206 298.0,130" marker-end="url(#collab-d)"/><rect class="box" x="406" y="36" width="176" height="92" rx="2"/><text class="t" x="494.0" y="68">3 · Plan + tasks</text><text class="s" x="494.0" y="90">~20 tasks, 4 phases,</text><text class="s" x="494.0" y="108">acceptance criteria</text><polyline class="ln" points="582,82 602,82" marker-end="url(#collab-a)"/><rect class="box accent" x="406" y="206" width="176" height="70" rx="2"/><text class="t accent" x="494.0" y="236">Checkpoints A–C</text><text class="s" x="494.0" y="256">spike, index, answers</text><polyline class="ln dash" points="494.0,206 494.0,130" marker-end="url(#collab-d)"/><rect class="box" x="602" y="36" width="176" height="92" rx="2"/><text class="t" x="690.0" y="68">4 · Build</text><text class="s" x="690.0" y="90">parallel sub-agents</text><text class="s" x="690.0" y="108">in git worktrees</text><polyline class="ln" points="778,82 798,82" marker-end="url(#collab-a)"/><rect class="box accent" x="602" y="206" width="176" height="70" rx="2"/><text class="t accent" x="690.0" y="236">Checkpoint D</text><text class="s" x="690.0" y="256">success criteria</text><polyline class="ln dash" points="690.0,206 690.0,130" marker-end="url(#collab-d)"/><rect class="box" x="798" y="36" width="176" height="92" rx="2"/><text class="t" x="886.0" y="68">5 · Release</text><text class="s" x="886.0" y="90">CI gates, deploy</text><text class="s" x="886.0" y="108">automatic, gated</text><rect class="box accent" x="798" y="206" width="176" height="70" rx="2"/><text class="t accent" x="886.0" y="236">Every new index</text><text class="s" x="886.0" y="256">index approval</text><polyline class="ln dash" points="886.0,206 886.0,130" marker-end="url(#collab-d)"/></svg></div><figcaption>The product owner wrote the first notes and approved every gate; Claude Code drafted, planned, built and checked in between. Dashed arrows: a stage continues only after the review below it.</figcaption></figure>
+<h3 id="collaboration">How the human developer and AI worked together</h3>
+<figure><div class="svg-wrap"><svg viewBox="0 0 1000 300" role="img" aria-label="How the human developer and AI worked together" xmlns="http://www.w3.org/2000/svg"><defs><marker id="collab-a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0,0 L10,5 L0,10 z"/></marker><marker id="collab-d" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd acc" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="l" x="14" y="22" style="text-anchor:start">AI-assisted work (Claude Code)</text><text class="l" x="14" y="196" style="text-anchor:start">Human review checkpoints (human developer)</text><rect class="box accent" x="14" y="36" width="176" height="92" rx="2"/><text class="t accent" x="102.0" y="68">1 · Raw spec</text><text class="s" x="102.0" y="90">human developer's</text><text class="s" x="102.0" y="108">design notes</text><polyline class="ln" points="190,82 210,82" marker-end="url(#collab-a)"/><rect class="box accent" x="14" y="206" width="176" height="70" rx="2"/><text class="t accent" x="102.0" y="236">Spec lock</text><text class="s" x="102.0" y="256">14 comments, decisions</text><polyline class="ln dash" points="102.0,206 102.0,130" marker-end="url(#collab-d)"/><rect class="box" x="210" y="36" width="176" height="92" rx="2"/><text class="t" x="298.0" y="68">2 · Refined spec</text><text class="s" x="298.0" y="90">AI drafts, developer</text><text class="s" x="298.0" y="108">reviews; v1.0 locked</text><polyline class="ln" points="386,82 406,82" marker-end="url(#collab-a)"/><rect class="box accent" x="210" y="206" width="176" height="70" rx="2"/><text class="t accent" x="298.0" y="236">Plan approval</text><text class="s" x="298.0" y="256">3 open decisions</text><polyline class="ln dash" points="298.0,206 298.0,130" marker-end="url(#collab-d)"/><rect class="box" x="406" y="36" width="176" height="92" rx="2"/><text class="t" x="494.0" y="68">3 · Plan + tasks</text><text class="s" x="494.0" y="90">~20 tasks, 4 phases,</text><text class="s" x="494.0" y="108">acceptance criteria</text><polyline class="ln" points="582,82 602,82" marker-end="url(#collab-a)"/><rect class="box accent" x="406" y="206" width="176" height="70" rx="2"/><text class="t accent" x="494.0" y="236">Checkpoints A–C</text><text class="s" x="494.0" y="256">spike, index, answers</text><polyline class="ln dash" points="494.0,206 494.0,130" marker-end="url(#collab-d)"/><rect class="box" x="602" y="36" width="176" height="92" rx="2"/><text class="t" x="690.0" y="68">4 · Build</text><text class="s" x="690.0" y="90">parallel sub-agents</text><text class="s" x="690.0" y="108">in git worktrees</text><polyline class="ln" points="778,82 798,82" marker-end="url(#collab-a)"/><rect class="box accent" x="602" y="206" width="176" height="70" rx="2"/><text class="t accent" x="690.0" y="236">Checkpoint D</text><text class="s" x="690.0" y="256">success criteria</text><polyline class="ln dash" points="690.0,206 690.0,130" marker-end="url(#collab-d)"/><rect class="box" x="798" y="36" width="176" height="92" rx="2"/><text class="t" x="886.0" y="68">5 · Release</text><text class="s" x="886.0" y="90">CI gates, deploy</text><text class="s" x="886.0" y="108">automatic, gated</text><rect class="box accent" x="798" y="206" width="176" height="70" rx="2"/><text class="t accent" x="886.0" y="236">Every new index</text><text class="s" x="886.0" y="256">index approval</text><polyline class="ln dash" points="886.0,206 886.0,130" marker-end="url(#collab-d)"/></svg></div><figcaption>The human developer wrote the first notes and approved every gate; Claude Code drafted, planned, built and checked in between. Dashed arrows: a stage continues only after the review below it.</figcaption></figure>
 <ol>
-  <li><strong>A raw spec, written by the product owner.</strong> The work started from the product owner's own design notes,
+  <li><strong>A raw spec, written by the human developer.</strong> The work started from the human developer's own design notes,
     <a href="spec/rawspec.md"><code>docs/spec/rawspec.md</code></a>: the problem, the intended stack, and first ideas on OCR, chunking,
     guardrails, evaluation and deployment.</li>
   <li><strong>Polished and refined with AI.</strong> Claude Code, using the <code>spec-driven-development</code> skill, turned the notes into a
     full spec and surfaced the assumptions and open questions. Five review rounds followed:
     <ul>
-      <li>The product owner answered with 14 numbered comments, for example: the PDF is not text-free everywhere; is there a lighter OCR than
+      <li>The human developer answered with 14 numbered comments, for example: the PDF is not text-free everywhere; is there a lighter OCR than
         EasyOCR; challenge whether Tigris is the easy option; use Prefect; keep Chroma local; move the semantic cache to V2; require review for
         every knowledge update.</li>
       <li>Each answer became a recorded decision, and the golden dataset was detailed (20 conversations, 70 turns).</li>
@@ -990,7 +991,7 @@ each recording the goal, the tools, the key prompts, what was generated, how it 
   <li><strong>Converted into a plan and tasks.</strong> With the <code>planning-and-task-breakdown</code> skill, the locked P0 scope became
     an implementation plan and a task list: about 20 small tasks in 4 phases, each with acceptance criteria and a verification step, and
     4 checkpoints where work stopped for review. Three open decisions in the plan (own Opus judge, ingestion run locally, figure descriptions
-    in P0) were settled by the product owner before any code was written.</li>
+    in P0) were settled by the human developer before any code was written.</li>
   <li><strong>Built in parallel where the work allowed it.</strong> Independent tasks ran at the same time as separate Claude Code sessions
     (sub-agents), each in its own git worktree, while a coordinating session briefed them, merged their branches and re-ran every test:
     <ul>
@@ -1015,20 +1016,20 @@ each recording the goal, the tools, the key prompts, what was generated, how it 
 <tr><td>Plan approval</td><td>Plan, task list, three open decisions</td><td>All three decided before coding</td></tr>
 <tr><td>Checkpoint A</td><td>Architecture overview and the OCR spike results</td><td>Spike reviewed; Docling + RapidOCR with five adjustments</td></tr>
 <tr><td>Checkpoint B</td><td>First full index of the book; spot-check of the chunks for pages 8, 33–36 and 40 in <code>document.md</code></td><td>Index approved with <code>ragapp ingest approve</code></td></tr>
-<tr><td>Checkpoint C</td><td>AQ1–AQ3 in the chat UI, a declined and a blocked question, measured latency</td><td>Approved; streaming chosen to address latency</td></tr>
+<tr><td>Checkpoint C</td><td><a href="#acceptance">AQ1–AQ3</a> in the chat UI, a declined and a blocked question, measured latency</td><td>Approved; streaming chosen to address latency</td></tr>
 <tr><td>Checkpoint D</td><td>Each success criterion with its evidence; the reviewed golden set</td><td>P0 complete, open points recorded</td></tr>
 </tbody></table></div>
 <p>Between checkpoints, the same rule applied to anything with consequences:</p>
 <ul>
   <li>every new index waited for a person to approve it;</li>
   <li>outward-facing actions waited for explicit confirmation: accepting the Tigris terms, the first Fly deploy, pushing to GitHub;</li>
-  <li>choices made from data were put to the product owner with the numbers, and the product owner decided:
+  <li>choices made from data were put to the human developer with the numbers, and the human developer decided:
     <ul>
       <li>hierarchical chunks with hybrid search;</li>
       <li><code>final_k</code> 8;</li>
       <li>streaming answers;</li>
       <li>the 2.5 s rewrite deadline;</li>
-      <li>how AQ3 is gated.</li>
+      <li>how <a href="#aq3">AQ3</a> is gated.</li>
     </ul></li>
 </ul>
 
@@ -1054,9 +1055,9 @@ ones are copied, unchanged and with their licence, into <a href="../skills/READM
 <thead><tr><th>Skill</th><th>Source</th><th>What it did in this project</th></tr></thead>
 <tbody>
 <tr><td><a href="../skills/spec-driven-development/SKILL.md"><code>spec-driven-development</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Set the gated order of work, spec → plan → tasks → implement, with human approval at each gate. The raw notes became a full spec with open questions listed; two review rounds and the scope cuts followed; planning started only after the spec was locked at v1.0. Every later change is a new spec version.</td></tr>
-<tr><td><a href="../skills/planning-and-task-breakdown/SKILL.md"><code>planning-and-task-breakdown</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Turned the locked spec's P0 slice into an implementation plan and a task list: 18 work items in 4 phases, each with acceptance criteria and a verification step, and 4 checkpoints that stop for a human review (<code>skills.md</code> entry 09).</td></tr>
-<tr><td><code>claude-api</code> (<a href="../skills/README.md">notes</a>)</td><td>Bundled with Claude Code; not redistributed</td><td>Current Anthropic SDK reference before writing SDK code: model ids, typed structured output (<code>beta.messages.parse</code>), the refusal fallback, and streaming structured output, which answer streaming is built on (<code>skills.md</code> entry 18).</td></tr>
-<tr><td><a href="../skills/langfuse/SKILL.md"><code>langfuse</code></a></td><td>langfuse/skills, MIT, © 2026 Langfuse GmbH</td><td>Required reading the current Langfuse docs before coding, then a loop of running the app, fetching the trace from Langfuse and auditing it against Langfuse's trace best practices. The audits found that the suggested Anthropic integration double-recorded streamed answers, and that the Anthropic SDK's own spans doubled every call's cost; both are avoided, with tests (<code>skills.md</code> entry 56).</td></tr>
+<tr><td><a href="../skills/planning-and-task-breakdown/SKILL.md"><code>planning-and-task-breakdown</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Turned the locked spec's P0 slice into an implementation plan and a task list: 18 work items in 4 phases, each with acceptance criteria and a verification step, and 4 checkpoints that stop for a human review (<code>ai-development-log.md</code> entry 09).</td></tr>
+<tr><td><code>claude-api</code> (<a href="../skills/README.md">notes</a>)</td><td>Bundled with Claude Code; not redistributed</td><td>Current Anthropic SDK reference before writing SDK code: model ids, typed structured output (<code>beta.messages.parse</code>), the refusal fallback, and streaming structured output, which answer streaming is built on (<code>ai-development-log.md</code> entry 18).</td></tr>
+<tr><td><a href="../skills/langfuse/SKILL.md"><code>langfuse</code></a></td><td>langfuse/skills, MIT, © 2026 Langfuse GmbH</td><td>Required reading the current Langfuse docs before coding, then a loop of running the app, fetching the trace from Langfuse and auditing it against Langfuse's trace best practices. The audits found that the suggested Anthropic integration double-recorded streamed answers, and that the Anthropic SDK's own spans doubled every call's cost; both are avoided, with tests (<code>ai-development-log.md</code> entry 56).</td></tr>
 </tbody></table></div>
 <p class="muted">Test-first development and incremental implementation were followed as part of this workflow; they were not invoked as separate skills.</p>
 
@@ -1098,10 +1099,10 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <thead><tr><th>What the AI did</th><th>What happened</th></tr></thead>
 <tbody>
 <tr><td>Picked EasyOCR only because it was Docling's old default</td><td>Replaced by a measured choice (spike, then experiment E1)</td></tr>
-<tr><td>Dropped quotes over 40 words</td><td>Lost AQ1's key 53-word sentence; changed to shortening matched quotes</td></tr>
+<tr><td>Dropped quotes over 40 words</td><td>Lost <a href="#aq1">AQ1</a>'s key 53-word sentence; changed to shortening matched quotes</td></tr>
 <tr><td>First <code>ingest activate</code> could put any staged index live</td><td>A way around review, caught before commit; limited to previously approved versions</td></tr>
 <tr><td>Proposed copying chunk <code>body</code> into metadata</td><td>Duplication was questioned in review; redesigned so each part is stored once</td></tr>
-<tr><td>Input guard blocked a normal follow-up (C18.2, alcohol) after an earlier poison request</td><td>False block; prompt changed to "classify only the message"</td></tr>
+<tr><td>Input guard blocked a normal follow-up (<a href="../eval/golden/golden.v1.yaml#C18">C18.2</a>, alcohol) after an earlier poison request</td><td>False block; prompt changed to "classify only the message"</td></tr>
 <tr><td>Printed-page mapping by position</td><td>Wrong (pages carry 0–2 labels); now filled only when certain</td></tr>
 <tr><td>CPU-only <code>torch</code> without a matching <code>torchvision</code></td><td>CI failed (<code>torchvision::nms does not exist</code>); torchvision taken from the same CPU index</td></tr>
 <tr><td>CI image probe expected <code>app.db</code> at start-up</td><td>Wrong assumption (created on first call); now probes that <code>/data</code> is writable</td></tr>
@@ -1129,11 +1130,11 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <div class="table-wrap"><table>
 <thead><tr><th>Issue</th><th>Detail</th></tr></thead>
 <tbody>
-<tr><td>Multi-part reasoning (AQ3)</td><td>Fails the judge thresholds: partial evidence and the model's own "together" inference. Page 54's "three principal ways" passage is not ranked into the top 8. Per-sub-query reranking (C13) did not help. Kept as a known limitation: judge scores reported, not gated (C14, C15).</td></tr>
+<tr><td>Multi-part reasoning (<a href="#aq3">AQ3</a>)</td><td>Fails the judge thresholds: partial evidence and the model's own "together" inference. Page 54's "three principal ways" passage is not ranked into the top 8. Per-sub-query reranking (<a href="#exp-C13">C13</a>) did not help. Kept as a known limitation: judge scores reported, not gated (<a href="#exp-C14">C14</a>, <a href="#exp-C15">C15</a>).</td></tr>
 <tr><td>Speed</td><td>First text ≈ 3.6 s (p50) meets the 6 s target. The complete verified answer takes ≈ 10 s and does not.</td></tr>
-<tr><td>Golden set size</td><td>70 turns, drafted by Claude and reviewed by the product owner: enough to gate releases, too small to separate close configurations (see E2).</td></tr>
+<tr><td>Golden set size</td><td>70 turns, drafted by Claude and reviewed by the human developer: enough to gate releases, too small to separate close configurations (see E2).</td></tr>
 <tr><td>E2 within noise</td><td>The live configuration's lead over simpler options is not statistically distinguishable with 57 turns.</td></tr>
-<tr><td>Interim confidence</td><td>Uncalibrated. A judged failure (AQ3) can still show "high".</td></tr>
+<tr><td>Interim confidence</td><td>Uncalibrated. A judged failure (<a href="#aq3">AQ3</a>) can still show "high".</td></tr>
 <tr><td>OCR misreads</td><td>A missed <code>[3]</code> label gives some page-8 text printed page 2 instead of 3. PDF pages are unaffected. OCR accuracy against the book's web text (E1) is not measured yet.</td></tr>
 <tr><td>Figure linking</td><td>A figure not named in the text links to the nearest paragraph, which isn't always the best match (e.g. Fig. 26).</td></tr>
 <tr><td>Judge disagreements</td><td>The judge marks plain-words glosses of old terms ("consumption" = tuberculosis) as unsupported when the excerpt doesn't define them, even though the answer prompt asks for such glosses.</td></tr>
@@ -1150,12 +1151,12 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <h2>17 · Future enhancements</h2>
 <h3>Next steps from the logs</h3>
 <ol>
-  <li><strong>Improve AQ3</strong> (currently a documented limitation, reported but not gated, C15). Options:
+  <li><strong>Improve <a href="#aq3">AQ3</a></strong> (currently a documented limitation, reported but not gated, <a href="#exp-C15">C15</a>). Options:
     <ul>
       <li>raise <code>final_k</code> or give sub-queries a reserved share of the context;</li>
       <li>ask the model to answer each sub-question from its own evidence before combining.</li>
     </ul></li>
-  <li><strong>A larger golden set</strong> to separate the close E2 configurations: the re-run on the reviewed set (C16) gave identical results, and 57 questions can't tell a 4-point difference from noise.</li>
+  <li><strong>A larger golden set</strong> to separate the close E2 configurations: the re-run on the reviewed set (<a href="#exp-C16">C16</a>) gave identical results, and 57 questions can't tell a 4-point difference from noise.</li>
   <li><strong>Calibrate confidence (E3):</strong> fit the weights on judged correctness and test that "high" answers are correct more often than "low" ones. E3 also covers <code>final_k</code> and reflection rounds.</li>
   <li><strong>OCR accuracy (E1):</strong> CER/WER against the Gutenberg text for RapidOCR, Tesseract, EasyOCR and a VLM, with and without upscaling, plus a quality gate that sends weak pages to the VLM.</li>
   <li><strong>Live evaluation on Langfuse traces:</strong> reference-free faithfulness and relevancy on a daily sample of production traces, written back as scores, plus tracing of ingestion runs.</li>
@@ -1183,7 +1184,7 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 </section>
 
 <footer>
-<p>Facts on this page come from the repository: README, design spec v2.9, experiment log and write-ups, deploy guide, <code>skills.md</code>,
+<p>Facts on this page come from the repository: README, design spec v2.14, experiment log and write-ups, deploy guide, <code>ai-development-log.md</code>,
 <code>outputs/acceptance_answers.json</code>, the golden set, configuration and prompts. Measurements are from 2026-12-13. This page was drafted with
 Claude Code from those sources.</p>
 </footer>

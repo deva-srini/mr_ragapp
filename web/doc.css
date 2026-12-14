@@ -51,6 +51,7 @@ pre {
   line-height: 1.5;
 }
 pre code { font-size: inherit; }
+pre :target { background: var(--accent); color: var(--bg); scroll-margin-top: 16px; }
 table { display: block; overflow-x: auto; border-collapse: collapse; margin: 16px 0; font-size: 16px; }
 th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
 th { background: var(--surface); }

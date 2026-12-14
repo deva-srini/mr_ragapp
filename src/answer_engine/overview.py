@@ -22,6 +22,7 @@ OVERVIEW = "docs/solution-overview.html"
 PREFIX = "/overview/files/"
 TEXT_SUFFIXES = {".md", ".yaml", ".yml", ".json", ".py", ".toml", ".txt"}
 HREF = re.compile(r'href="([^"]*)"')
+ID_LINE = re.compile(r"^\s*- id: ([A-Za-z0-9_.-]+)\s*$")
 EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#|/)", re.IGNORECASE)
 
 
@@ -46,7 +47,7 @@ class Overview:
             body = self._rewrite(self.markdown.render(text), path)
             content = f'<article class="markdown">{body}</article>'
         else:
-            content = f"<pre><code>{html.escape(text)}</code></pre>"
+            content = f"<pre><code>{_anchored(text)}</code></pre>"
         return PAGE.format(title=html.escape(path), path=html.escape(path), content=content)
 
     @cached_property
@@ -87,6 +88,17 @@ class Overview:
             return f'href="{PREFIX}{target}{fragment}"'
 
         return HREF.sub(swap, text)
+
+
+def _anchored(text: str) -> str:
+    """Escaped text with an anchor on each `- id: X` line (golden conversations), so the
+    overview can link to `golden.v1.yaml#C01`."""
+    lines = []
+    for line in html.escape(text).splitlines():
+        if match := ID_LINE.match(line):
+            line = f'<span id="{match.group(1)}">{line}</span>'
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def _markdown_links(text: str) -> list[str]:

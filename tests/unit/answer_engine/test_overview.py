@@ -46,3 +46,16 @@ def test_markdown_is_rendered_without_raw_html(tmp_path) -> None:
     assert "<h1>Spec</h1>" in page
     assert 'href="/overview/files/docs/plan.md"' in page
     assert "<script>" not in page
+
+
+def test_golden_conversation_ids_get_anchors(tmp_path) -> None:
+    site(tmp_path)
+    (tmp_path / "eval").mkdir()
+    (tmp_path / "eval" / "golden.yaml").write_text("conversations:\n  - id: C01\n    turns: []\n")
+    (tmp_path / "docs" / "solution-overview.html").write_text(
+        '<a href="../eval/golden.yaml#C01">C01</a>'
+    )
+
+    page = Overview(tmp_path).file("eval/golden.yaml")
+
+    assert page is not None and '<span id="C01">  - id: C01</span>' in page

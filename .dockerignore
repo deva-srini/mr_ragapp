@@ -1,6 +1,6 @@
 # The image needs pyproject.toml, uv.lock, README.md, src/, config/, prompts/, web/ and
 # deploy/entrypoint.sh to run, plus the files the solution overview links to (docs/, skills/,
-# skills.md, eval/, the acceptance answers and the workflows), which the app serves at /overview.
+# ai-development-log.md, eval/, the acceptance answers and the workflows), which the app serves at /overview.
 # Everything else (data, secrets, tests) stays out of the context.
 .venv
 .git

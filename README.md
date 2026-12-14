@@ -9,13 +9,13 @@ book, with word-for-word quotes and the PDF page each quote comes from.
   system design, flow diagrams, techniques, experiments, evaluation and future work. Also
   readable without the repository at https://ragapp-api.fly.dev/overview ("How it works" in
   the chat UI), with its links to the spec, README and other project files working there too
-- **Original design notes:** [`docs/spec/rawspec.md`](docs/spec/rawspec.md) — the product owner's
+- **Original design notes:** [`docs/spec/rawspec.md`](docs/spec/rawspec.md) — the human developer's
   first write-up of the approach, from which the spec was developed
 - **Design:** [`docs/spec/SPEC.md`](docs/spec/SPEC.md) (spec, versioned) ·
   [`docs/architecture.md`](docs/architecture.md) / [`.html`](docs/architecture.html) (diagrams)
 - **Data-driven decisions:** [`docs/experiments/README.md`](docs/experiments/README.md)
   (experiment log)
-- **How it was built with AI assistance:** [`skills.md`](skills.md)
+- **How it was built with AI assistance:** [`ai-development-log.md`](ai-development-log.md)
 - **Answers to the acceptance questions:**
   [`outputs/acceptance_answers.json`](outputs/acceptance_answers.json)
 

@@ -1,7 +1,7 @@
 # Golden dataset v1 — multi-turn conversations for "Principles of Public Health"
 #
 # Status: reviewed (2026-12-14). Drafted by Claude Code from a separate OCR pass of the PDF, then
-# reviewed and accepted by the product owner.
+# reviewed and accepted by the human developer.
 # Spec: docs/spec/SPEC.md §8.1
 #
 # Turn fields
@@ -18,7 +18,7 @@
 
 version: golden.v1
 source_pdf_sha256: cd0998c5ab64681a1cb309c15bfedafeba6b72edf6e82e15184e4dee88d51c89
-status: reviewed  # reviewed and accepted by the product owner on 2026-12-14
+status: reviewed  # reviewed and accepted by the human developer on 2026-12-14
 
 conversations:
 

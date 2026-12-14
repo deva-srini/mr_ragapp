@@ -222,7 +222,7 @@ corrected by hand.
 - **AI output:** decision-logging rule in `CLAUDE.md`; a **Decisions** field in the entry
   template above.
 - **Validation:** manual review by the author.
-- **Decisions:** keep decisions inside `skills.md` entries rather than in a separate file, so
+- **Decisions:** keep decisions inside `ai-development-log.md` entries rather than in a separate file, so
   each decision sits next to the work it shaped (decided by Claude; the author can change this).
 
 ### 14b. T19 — architecture overview (Markdown + HTML) — 2026-12-13
@@ -485,7 +485,7 @@ corrected by hand.
   (generation), T12 (guardrails and rewrite as stand-alone modules). T13 stayed sequential
   (needs T11 + T12), T16 needs confirmation of outward-facing actions, T15 needs the API and the
   verified golden set. Before spawning, a shared Claude client helper moved to `core/llm.py` so
-  T11 and T12 wouldn't each write one. Agents were told not to edit the spec, `skills.md`,
+  T11 and T12 wouldn't each write one. Agents were told not to edit the spec, `ai-development-log.md`,
   tasks or each other's files and to return a draft log entry instead.
 - **Validation:** all three branches merged into `main` without conflicts; 210 unit tests pass.
 - **Corrections / decisions:** all three worktrees started from an old commit and each agent
@@ -785,7 +785,7 @@ corrected by hand.
   deploy guide still describing CUDA PyTorch; S1 agreement range; unticked tasks in the plan;
   spec CR12 claiming Langfuse was implemented and §3 listing Pydantic AI/RAGAS/OpenAI judge
   (spec v2.8); the first-version architecture docs now point to the overview. Lead added C14
-  (AQ3 decision) to the document. Known leftovers: `skills.md` entries 14 and 15 appear twice
+  (AQ3 decision) to the document. Known leftovers: `ai-development-log.md` entries 14 and 15 appear twice
   (not renumbered, since other docs cite entry numbers); evaluation runs don't record a git SHA.
   The CI smoke run after the AQ3 change failed because the Anthropic account ran out of credit,
   which also stops the live app from answering until it is topped up.
@@ -887,7 +887,7 @@ corrected by hand.
 
 ### 49. Raw spec linked; working files out of the repository — 2026-12-14
 
-- **Goal:** point readers to the product owner's original design notes and keep working files
+- **Goal:** point readers to the human developer's original design notes and keep working files
   out of the repository.
 - **Tools / models:** Claude Code (Opus 5.5).
 - **Key prompts:** "can you also link the raw spec which I wrote first. Also add the tasks folder
@@ -897,24 +897,24 @@ corrected by hand.
   folder and `graphify-out/` ignored; `tasks/` and `misc/` untracked (local copies kept);
   links into `tasks/` in the overview and `skills/README.md` replaced with plain text.
 - **Validation:** no link to `tasks/` left in the published docs; local files still present.
-- **Corrections / decisions:** earlier `skills.md` entries still mention `tasks/plan.md` and
+- **Corrections / decisions:** earlier `ai-development-log.md` entries still mention `tasks/plan.md` and
   `tasks/todo.md` as they were at the time; those files stay local. The untracked files remain
   in earlier commits unless the history is rewritten.
 
 ### 50. Human–AI collaboration summary in the solution overview — 2026-12-14
 
-- **Goal:** summarise how the product owner and AI worked together, at the start of the
+- **Goal:** summarise how the human developer and AI worked together, at the start of the
   AI-assisted development section.
 - **Tools / models:** Claude Code (Opus 5.5); Claude in Chrome for a visual check.
 - **Key prompts:** "first author wrote a raw spec, which was then polished and refined leveraging
   AI. then it was converted to tasks and todos. Then tasks … were completed in parallel, give
   some examples. How the solution has checkpoints at necessary place for human review."
-- **AI output:** new subsection "How the product owner and AI worked together": a five-stage
+- **AI output:** new subsection "How the human developer and AI worked together": a five-stage
   diagram (raw spec → refined spec → plan and tasks → parallel build → release, each over its
   human checkpoint), the five steps with examples (14 owner comments, v1.0 lock, ~20 tasks in 4
   phases, four rounds of parallel work, contracts-first), and a table of the human review
   checkpoints (spec lock, plan approval, A–D) plus the standing rules (index approval,
-  outward-facing actions confirmed, data-driven choices decided by the product owner). Entry count
+  outward-facing actions confirmed, data-driven choices decided by the human developer). Entry count
   updated to 51.
 - **Validation:** HTML parses, ids unique, all markers and anchors resolve, 8 SVGs valid XML;
   diagram checked in Chrome at desktop width; 0 hits for "author".
@@ -932,7 +932,7 @@ corrected by hand.
 - **Validation:** workflow YAML parses; the deploy job has no condition; first automatic run on
   this push.
 - **Corrections / decisions:** this reverses the earlier decision that a person starts every
-  production deploy (entries 37, 40); the product owner chose automatic deploys gated by the checks
+  production deploy (entries 37, 40); the human developer chose automatic deploys gated by the checks
   and the smoke evaluation. Index changes still need `ragapp ingest approve`.
 
 ### 52. CI/CD section with a visual flow in the solution overview — 2026-12-14
@@ -965,7 +965,7 @@ corrected by hand.
   98 named constants and 69 notable strings, classified in chat.
 - **Validation:** graph health reported (310 edges to code outside `src/`, 254 collapsed
   duplicates, 3 self-loops — expected for code); no secrets or keys in the source.
-- **Corrections / decisions:** findings reported for the product owner to choose which to move to
+- **Corrections / decisions:** findings reported for the human developer to choose which to move to
   configuration; nothing changed yet.
 
 ### 54. Hardcoded values moved to configuration — 2026-12-14
@@ -1106,3 +1106,37 @@ corrected by hand.
   - "Model API unavailable" is treated like a failed gate (warning when non-blocking); an error in
     the eval itself still stops the run, so a broken eval can't be mistaken for a pass.
   - Author's decision; the C13.1 decline wording issue that triggered it is still open.
+
+### 59. Solution overview: links, wording, log rename, frameworks — 2026-12-14
+
+- **Goal:** four changes to the solution overview from the human developer's review, made
+  locally first.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "1. You have called out C01, C02... AQ1,AQ2... Can you add links to them
+  2. Replace the product owner as human developer 3. Rename the Skills.md file to something
+  more relevant. Its actually not skills file, but rather a log 4. In the system design - can you
+  also add the frameworks used for each module ... Update all this in local first".
+- **AI output:**
+  1. 114 links: golden-set conversation ids (C01–C20) → anchors in the served golden file (the
+     YAML renderer now anchors each `- id:` line); experiment ids → their row in the overview's
+     experiments table (rows got ids; new row C20); AQ1–AQ3 → their answers in section 13.
+     Headings, code, diagrams and existing links left alone. The same "C" prefix is used for golden
+     conversations and experiment-log entries, so each mention was classified by its context.
+  2. "product owner" → "human developer" in the overview (13, incl. a diagram label) and in the
+     README, spec, thresholds and golden-set comments and this log.
+  3. `skills.md` → `ai-development-log.md` (`git mv`, history kept); 48 references updated
+     (overview, README, spec, CLAUDE.md, Dockerfile, `.dockerignore`, experiment log,
+     `skills/README.md`). Entry 01's lines about naming the file are left as written. The
+     requirement asks for "a skills.md file or equivalent development log", noted in spec CR8.
+  4. System design table: new column with each module's frameworks, libraries and services.
+  Also: footer's spec version, spec v2.14.
+- **Validation:** HTML parses; no broken in-page anchors; every golden link has its anchor; the
+  renamed log is served and the old name isn't; overview tests incl. a new anchor test; full
+  suite, ruff, pyright.
+- **Corrections / decisions:**
+  - First pass linked the experiment table's own id cells C10–C19 to the golden file (a
+    detection bug); unlinked.
+  - Screenshots of Langfuse, Fly and Tigris (requested alongside): the browser wasn't signed in
+    to any of them; Claude doesn't enter passwords, so they wait for the human developer to sign
+    in.
+  - Not pushed: the human developer will push and deploy.

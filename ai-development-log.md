@@ -1259,3 +1259,27 @@ corrected by hand.
   - The book's scanned PDF (15.8 MB, most of the zip) is kept: ingestion needs it, and a fresh
     setup can't build an index without it.
 
+
+### 65. Run outputs committed for review — 2026-12-14
+
+- **Goal:** let reviewers see the data, experiments and reports, not only the code.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "can you include data, experiments, reports ... in git repo as well. So that
+  reviewers can see all these while reviewing. Highlight if any other similar folders are missed".
+- **Decision (human developer, from three options):** "Outputs + page images": the cleaned book
+  (`document.md`, `document.json`), chunks, per-page OCR with the page scans, figure crops, the
+  live index snapshot with all manifests and the pointer, `evaluation.db`, `ingestion.db`, all of
+  `experiments/` and `reports/` (362 files, ≈ 59 MB). Not committed: API caches (143 MB),
+  unpacked index copies (`chroma/`, `snapshots/`), the copy of the PDF in `bucket/raw/`, the two
+  superseded index snapshots, and `app.db` (local chat sessions, spend).
+- **AI output:** `.gitignore` narrowed to those exclusions; README section listing what each
+  committed folder holds, run steps reordered (ingestion now optional); overview and experiment
+  log no longer call the run records local; spec v2.15 (boundary and project tree).
+- **Validation:** every file to be added scanned for keys and tokens (none); a clone of the commit
+  into an empty folder answered a question without ingestion (high, 0.94) and its working tree
+  stayed clean; full test suite.
+- **Corrections / decisions:** running an evaluation locally now changes `data/evaluation.db`
+  and adds a report, so the working tree shows them as changed until committed.
+  Other ignored folders reported to the human developer rather than added: `tasks/` (plan and
+  task list), `misc/` (the source requirements document, removed from git earlier on purpose),
+  `graphify-out/` (code graph), `.claude/` (local settings).

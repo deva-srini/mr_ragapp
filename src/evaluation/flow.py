@@ -317,6 +317,10 @@ def score_traces(turns: Sequence[TurnResult]) -> None:
     tracing.flush()
 
 
+# Golden-set statuses whose turns a person has checked; results on any other are provisional.
+CHECKED_GOLDEN_STATUSES = ("verified", "reviewed")
+
+
 # --------------------------------------------------------------------------- gate
 
 
@@ -465,10 +469,11 @@ def write_report(run: SuiteRun, directory: Path = REPORT_DIR) -> Path:
         f" · estimated cost ${run.cost_usd:.2f}",
         "",
     ]
-    if run.golden_status != "verified":
+    if run.golden_status not in CHECKED_GOLDEN_STATUSES:
         lines += [
-            f"> The golden set is a **{run.golden_status}** that the author has not yet checked "
-            "against the page images (spec §8.1). These results are provisional.",
+            f"> The golden set's status is **{run.golden_status}**: the human developer has not "
+            "yet checked its turns against the page images (spec §8.1). These results are "
+            "provisional.",
             "",
         ]
     if run.gate.failures:

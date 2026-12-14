@@ -183,7 +183,7 @@ def test_outputs_are_written(golden, thresholds, tmp_path) -> None:
     assert any(r[0] == "C13.0" and r[1] == 0 and "decline" in json.loads(r[2])[0] for r in rows)
     text = report.read_text()
     assert "Result: **FAIL**" in text
-    assert "provisional" in text  # the golden set is still a draft
+    assert "provisional" not in text  # the golden set is reviewed
     assert "| C01.0 (AQ) | answer |" in text
     experiments = sqlite3.connect(tmp_path / "experiments" / "experiments.db")
     assert experiments.execute(
@@ -232,3 +232,17 @@ def test_an_ungated_acceptance_turn_is_reported_but_cannot_fail_the_run(golden, 
     verdict = turn(result, "C01.0").judge
     assert verdict is not None and verdict.faithfulness == 0.5  # still reported
     assert result.gate.passed
+
+
+def test_a_report_on_a_reviewed_golden_set_is_not_marked_provisional(
+    golden, thresholds, tmp_path
+) -> None:
+    result, _ = run(golden, thresholds, {})
+    result.golden_status = "reviewed"
+
+    text = write_report(result, tmp_path / "reports").read_text()
+
+    assert "provisional" not in text
+    result.golden_status = "draft"
+    draft = write_report(result, tmp_path / "draft").read_text()
+    assert "status is **draft**: the human developer has not yet checked" in draft

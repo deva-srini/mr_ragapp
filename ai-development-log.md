@@ -1162,3 +1162,25 @@ corrected by hand.
     call; named in the caption, and raised with the human developer.
   - Screenshots show the account holder's name in the Fly and Tigris consoles, as supplied.
   - Not pushed.
+
+### 61. CI and evaluation screenshots; report wording bug — 2026-12-14
+
+- **Goal:** add GitHub Actions and evaluation-report screenshots to the solution overview.
+- **Tools / models:** Claude Code (Opus 5.5); headless Chrome for the visual check.
+- **Key prompts:** "can you add the github actions and evaluation screenshots in the doc as well".
+- **AI output:** 5 screenshots supplied by the human developer in `docs/images/`: the Deploy
+  runs list and one run's job graph under "In GitHub" (section 5), and the published smoke
+  report (header and turns, metrics, turn details) under "The report in a CI run" (section 12),
+  full width because they are dense text. Report wording fixed (below).
+- **Validation:** all 12 embedded images served by `/overview`; 2 tests for the report note
+  (one corrected, one new); evaluation tests pass; sections rendered with headless Chrome.
+- **Corrections / decisions:**
+  - Screenshot 10 showed the report saying "The golden set is a **reviewed** that the author has
+    not yet checked … provisional": the Markdown report still treated only `verified` as checked
+    (entry 55 fixed the CLI, not the report), and an existing test asserted the wrong behaviour.
+    Both now use `CHECKED_GOLDEN_STATUSES`; wording corrected and "author" → "human developer".
+    The screenshot keeps the old note; its caption says it was fixed since.
+  - First caption for the runs list said one red run was the C20 smoke-eval failure; the run
+    logs showed both red runs (#13, #14) were Anthropic credit exhaustion. Caption corrected.
+  - The report shots were first placed two per row and were unreadable; made full width.
+  - Not pushed.

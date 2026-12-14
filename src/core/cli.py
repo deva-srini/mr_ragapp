@@ -272,7 +272,7 @@ def eval_golden(
 ) -> None:
     """Replay golden conversations through the answer pipeline and apply the gate in
     eval/thresholds.yaml. Exits non-zero when the gate fails."""
-    from evaluation.flow import run_golden, summary_table
+    from evaluation.flow import CHECKED_GOLDEN_STATUSES, run_golden, summary_table
 
     def progress(turns: list) -> None:
         if turns:
@@ -299,10 +299,10 @@ def eval_golden(
     console.print(summary_table(run))
     for failure in run.gate.failures:
         console.print(f"[red]- {failure}[/red]")
-    if run.golden_status not in ("verified", "reviewed"):
+    if run.golden_status not in CHECKED_GOLDEN_STATUSES:
         console.print(
             f"[yellow]Golden set status is '{run.golden_status}': results are provisional "
-            "until the author has checked the turns.[/yellow]"
+            "until the human developer has checked the turns.[/yellow]"
         )
     console.print(f"Report: {report} · {run.duration_s:.0f} s · estimated cost ${run.cost_usd:.2f}")
     raise typer.Exit(0 if run.gate.passed else 1)

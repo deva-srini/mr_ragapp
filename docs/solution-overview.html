@@ -393,6 +393,10 @@ On <code>main</code>, <a href="../.github/workflows/deploy.yml"><code>deploy.yml
 </tbody></table></div>
 <p>The run exits non-zero on any gated failure, which stops the workflow before the deploy job.</p>
 
+<h3 id="ci-screens">In GitHub</h3>
+<figure class="shot"><a href="images/github-actions-runs.png" target="_blank" rel="noopener"><img src="images/github-actions-runs.png" alt="GitHub Actions list of Deploy workflow runs on main with their status and duration" loading="lazy"></a><figcaption>Every push to <code>main</code> that changes code is a Deploy run (about 12 minutes). The two red runs (#13, #14) stopped at the smoke eval because the Anthropic API credit had run out, so nothing was deployed; #17 shows green after its failed smoke eval was re-run (<a href="#exp-C20">C20</a>).</figcaption></figure>
+<figure class="shot"><a href="images/github-actions-run-summary.png" target="_blank" rel="noopener"><img src="images/github-actions-run-summary.png" alt="GitHub Actions run summary showing the checks, Smoke eval and Deploy to Fly.io jobs in sequence, all passed" loading="lazy"></a><figcaption>One run: the checks (lint, types, tests; image build and start), then the smoke eval, then the deploy to Fly.io, each job starting only after the one before it.</figcaption></figure>
+
 <h3>How the runs are set up</h3>
 <ul>
   <li><strong>Python and dependencies:</strong> <code>astral-sh/setup-uv</code> with Python 3.12 and a cache keyed on <code>uv.lock</code>. The checks
@@ -800,6 +804,12 @@ The key passage on page 54 ("Disease germs get into our bodies in three principa
 Experiment <a href="#exp-C13">C13</a> reranked each sub-query separately (<code>retrieval.rerank_each_query</code>); it changed nothing, so the option stays off.
 The answer does flag the gap itself in <code>uncertainty</code>.</p>
 <p><strong>Decision (<a href="#exp-C14">C14</a>, <a href="#exp-C15">C15</a>).</strong> <a href="#aq3">AQ3</a> is kept as a documented limitation. A first exception gated it at faithfulness ≥ 0.85 and key points ≥ 0.6, but across six judged runs its faithfulness varied from 0.80 to 0.92 (both the answer and the judge vary), so that gate passed or failed at random. <a href="#aq3">AQ3</a>'s judge scores are now reported in every run without gating releases; its code checks (schema, verified quotes, route) still gate, and <a href="#aq1">AQ1</a> and <a href="#aq2">AQ2</a> keep 0.9 and 0.7. The exception and its reason live in <code>eval/thresholds.yaml</code> (spec v2.9).</p>
+
+<h3 id="eval-screens">The report in a CI run</h3>
+<p>Every Deploy run publishes the smoke-evaluation report on its summary page (here run <code>smoke-20261214-034516</code>, all 17 turns passed):</p>
+<figure class="shot"><a href="images/eval-report-turns.png" target="_blank" rel="noopener"><img src="images/eval-report-turns.png" alt="Smoke evaluation report on the GitHub run summary: blocking false, result PASS, and the per-turn table of checks and judge scores" loading="lazy"></a><figcaption>Header and per-turn table: blocking setting, verdict, golden-set version, index, judge model and cost, then each turn's code checks and judge scores. (The "provisional" note on a reviewed golden set was a wording bug in the report, fixed since.)</figcaption></figure>
+<figure class="shot"><a href="images/eval-report-metrics.png" target="_blank" rel="noopener"><img src="images/eval-report-metrics.png" alt="Smoke evaluation metrics: pass rates per check, AQ judge scores, means, and the first turn's details" loading="lazy"></a><figcaption>Metrics: pass rate per check, the <a href="#acceptance">AQ1–AQ3</a> judge scores and the means, then the turn details start.</figcaption></figure>
+<figure class="shot"><a href="images/eval-report-turn-details.png" target="_blank" rel="noopener"><img src="images/eval-report-turn-details.png" alt="Smoke evaluation turn details: user question, answer, cited quotes with page and chunk id, check results, judge verdict and latency" loading="lazy"></a><figcaption>Turn details: the question, the answer, each cited quote with its page and chunk id, every check's result, the judge's verdict and the latency.</figcaption></figure>
 
 <h3 id="confidence">How confidence works</h3>
 <p>Every answer carries <code>confidence = {score, label, explanation}</code>. It is computed in code by <code>confidence()</code> in

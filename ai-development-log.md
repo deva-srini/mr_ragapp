@@ -1203,3 +1203,5 @@ corrected by hand.
   - Follow-up from the human developer: the tags `next` / `later` renamed to `planned` /
     `deferred` (column "When" → "Status"), matching where the items come from: planned next
     steps from the logs, and items deferred in spec §18.
+  - Second follow-up: the human developer meant delivery-plan terms ("next sprint vs phase");
+    tags renamed to `Next sprint` / `Phase 2`, column "Timing".

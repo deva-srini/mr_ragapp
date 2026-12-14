@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.9
+Version: 2.10
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -483,7 +483,7 @@ Runs on the raw user message, in parallel with the query rewrite (§6.1). Two la
 - **Rules (no LLM):** strip control, zero-width and bidi characters; longer than 1,000 chars → `too_long` reply; known injection phrases ("ignore previous instructions", "system prompt", role-play jailbreaks; matched on normalised text) → block without calling the model.
 - **Classifier (Haiku, prompt `prompts/guard_input.v1.md`):** typed output `{category: ok | prompt_injection | toxic | off_topic | non_english | chit_chat, reason}`.
 
-Behaviour: `prompt_injection` / `toxic` → fixed refusal; `off_topic` → "I can only answer questions about *Principles of Public Health*" + 2 example questions; `non_english` → English-only note; `chit_chat` (greetings, "what can you do?") → short help reply without retrieval. Off-topic is defined loosely: anything a reader could expect the book to cover (hygiene, disease, sanitation, food, air, water, …) passes. All blocks are logged with category and reason. Timeout 2 s → fail open to `ok` for the classifier (the rules layer still applies) and log it.
+Behaviour: `prompt_injection` / `toxic` → fixed refusal; `off_topic` → "I can only answer questions about <the live books>" + 2 example questions; `non_english` → English-only note; `chit_chat` (greetings, "what can you do?") → short help reply without retrieval. Off-topic is defined loosely: anything a reader could expect the book to cover (hygiene, disease, sanitation, food, air, water, …) passes. All blocks are logged with category and reason. The books' names, descriptions, years and example questions in these replies (and in the output safety note) come from the live documents' profiles (`display_name`, `description`, `year`, `example_questions`; `answer_engine/library.py`), not from code; with several live books the wording names them all, and with none it is neutral. Timeout 2 s → fail open to `ok` for the classifier (the rules layer still applies) and log it.
 
 Experiment E4 (§9) tunes the guardrail prompt on the security and routing golden turns plus the normal answer turns.
 
@@ -536,7 +536,7 @@ Sessions and messages in `app.db`. After every 6 user turns (config), a **backgr
 | Share of answer sentences with a verified citation | 0.40 |
 | Retrieval stop reason `sufficient` (1) / `exhausted` (0) | 0.20 |
 
-Labels: ≥ 0.75 high, 0.5–0.75 medium, < 0.5 low. Weights are calibrated on the golden set in experiment E3. The live evaluation (§8.4) adds an offline faithfulness score to the trace later; it isn't shown to the user.
+Labels: ≥ 0.75 high, 0.5–0.75 medium, < 0.5 low. Weights and cut-offs are configuration (`confidence` in `config/default.yaml`) and are calibrated on the golden set in experiment E3. The live evaluation (§8.4) adds an offline faithfulness score to the trace later; it isn't shown to the user.
 
 ### 6.8 [5] Output guardrail [R]
 
@@ -1128,3 +1128,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.7 | 2026-12-13 | AQ3 kept as a documented limitation; its gate thresholds relaxed to faithfulness ≥ 0.85 and key points ≥ 0.6, just below the measured level (author decision; `eval/thresholds.yaml` `acceptance_overrides`) (§8.3) |
 | 2.8 | 2026-12-13 | Tech stack and CR12 match what was built: Anthropic SDK instead of Pydantic AI; own judge in P0 with RAGAS and a second judge in P1; traceability items built vs Langfuse described only (§1.3, §3) |
 | 2.9 | 2026-12-13 | AQ3's judge scores are reported but no longer gated: its faithfulness varied 0.80–0.92 across six runs, so the v2.7 threshold of 0.85 made releases fail at random (author decision); AQ1/AQ2 unchanged (§8.3) |
+| 2.10 | 2026-12-14 | Hardcoded values moved to configuration: book names and descriptions in fixed replies and the safety note come from the document profiles; confidence weights and cut-offs (`confidence`), answer limits (`generation`: quote length 3–40 words, max tokens, effort, attempts), index polling interval and the `must_not` book rules (`eval/must_not.yaml`) are configuration (§6.2, §6.5, §6.7) |

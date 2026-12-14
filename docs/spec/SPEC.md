@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.13
+Version: 2.14
 Last updated: 2026-12-14
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -54,7 +54,7 @@ in a chat UI and get answers that are **grounded in the book**, with supporting 
 | CR5 | Output JSON `{question, answer, supporting_chunks:[{chunk_id, page}]}` | `POST /api/v1/ask`, `answer_question()` |
 | CR6 | Runnable code with a function that takes a question and returns the answer | `answer_engine.answer_question(question)` + `ragapp ask` |
 | CR7 | README: approach, OCR, chunking/embedding, retrieval and prompt, assumptions, limits, failure cases | `README.md` + `docs/` |
-| CR8 | `skills.md`: AI-assisted development log (tools, prompts, generated parts, validation, corrections) | `skills.md` |
+| CR8 | `ai-development-log.md`: AI-assisted development log (the requirement's "`skills.md` or equivalent development log") (tools, prompts, generated parts, validation, corrections) | `ai-development-log.md` |
 | CR9 | Deployed chatbot with public URL showing answers and evidence | Fly.io |
 | CR10 (optional) | Confidence / answer-quality score and how correctness is checked | `confidence` field, §6.7 |
 | CR11 (optional) | Highlight uncertainty | `uncertainty` field + UI badge |
@@ -640,7 +640,7 @@ Static `index.html`, `app.css`, `app.js` served at `/`. No build step, no framew
 **File:** `eval/golden/golden.v1.yaml`. Status: **draft, awaiting the author's check** — drafted by Claude
 from a throwaway OCR pass (macOS Vision) over all 123 pages; every evidence quote was matched
 automatically against that page's text. The author must check each turn against the page images
-before the gate relies on it (logged in `skills.md`).
+before the gate relies on it (logged in `ai-development-log.md`).
 
 **Shape:** 20 conversations, 2–5 user turns each, **70 turns** in all. Every turn is scored on its
 own, with the earlier turns given as chat history, so follow-ups ("And ticks?", "Explain it like
@@ -868,7 +868,7 @@ Code depends only on the `ObjectStore` interface (`local` | `tigris`), so a swit
 - **SQLite [D-6]:** `app.db` on the API volume; `ingestion.db` / `evaluation.db` are downloaded from Tigris at job start and uploaded at the end, protected by a lock object with TTL (jobs are single-writer).
 - **Secrets** (Fly secrets in prod, `.env` locally, `.env.example` committed): `ANTHROPIC_API_KEY`, `COHERE_API_KEY`, `OPENAI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `BUCKET_NAME`, `ADMIN_TOKEN`, `TIGRIS_WEBHOOK_TOKEN`, `FLY_API_TOKEN` (deploy token scoped to `ragapp-jobs`).
 - **CI (GitHub Actions):** PR → ruff, pyright, pytest; merge to `main` → smoke eval (P0) → `fly deploy`. The full eval gate joins the merge pipeline in P1.
-- **Smoke-eval gate is configurable** (repository variable `SMOKE_EVAL_BLOCKING`). `true`: a failed gate (exit 1) or an unavailable model API (exit 3) stops the run before the deploy. `false` or unset (current setting, product owner's decision 2026-12-14): both are reported as a warning and the deploy goes ahead. In both modes the report is published on the run's summary page and kept as an artifact, and any other eval error stops the run. Reason: single-turn wording variations (e.g. a correct decline naming "antibiotics", flagged by the `must_not` term list) blocked deploys that changed nothing in answering; the gate returns once the check no longer fails correct declines.
+- **Smoke-eval gate is configurable** (repository variable `SMOKE_EVAL_BLOCKING`). `true`: a failed gate (exit 1) or an unavailable model API (exit 3) stops the run before the deploy. `false` or unset (current setting, human developer's decision 2026-12-14): both are reported as a warning and the deploy goes ahead. In both modes the report is published on the run's summary page and kept as an artifact, and any other eval error stops the run. Reason: single-turn wording variations (e.g. a correct decline naming "antibiotics", flagged by the `must_not` term list) blocked deploys that changed nothing in answering; the gate returns once the check no longer fails correct declines.
 
 ---
 
@@ -913,7 +913,7 @@ ragapp/
 ├── pyproject.toml             # packages = core, ingestion, answer_engine, evaluation, experiments
 ├── uv.lock
 ├── README.md                  # CR7
-└── skills.md                  # CR8
+└── ai-development-log.md                  # CR8
 ```
 
 Note: generic package names like `core` could clash with third-party packages; acceptable for an application (not a published library). Imports are absolute: `from core.storage import ObjectStore`.
@@ -1049,7 +1049,7 @@ async def retrieve_with_reflection(
 - S-OBS-1: Any answer's `trace_id` opens a Langfuse trace showing guardrail decisions, rewrite, retrieval rounds with chunk ids, prompt version, model ids and `index_version`.
 - S-DEP-1: The API runs on Fly at a public HTTPS URL; ingestion and evaluation run as Fly machines; the Tigris webhook is wired up; no Chroma Cloud credentials exist anywhere.
 - S-DEP-2: No secret in git history; `.env.example` lists every variable.
-- S-DOC-1: README covers all of CR7 incl. limitations and failure cases; `skills.md` covers all of CR8; `docs/experiments/` explains each design choice with numbers.
+- S-DOC-1: README covers all of CR7 incl. limitations and failure cases; `ai-development-log.md` covers all of CR8; `docs/experiments/` explains each design choice with numbers.
 - S-QA-1: `ruff`, `pyright`, `pytest` pass; coverage target met.
 
 ---
@@ -1062,7 +1062,7 @@ async def retrieve_with_reflection(
 - Put model ids, thresholds, k values and prompt versions in config/prompt files.
 - Trace every LLM, embedding, vector DB and guardrail call.
 - Write the decision rule of an experiment before running it.
-- Log AI-tool use and corrections in `skills.md` as work happens.
+- Log AI-tool use and corrections in `ai-development-log.md` as work happens.
 
 **Ask first**
 - Adding a dependency or external service not in §3.
@@ -1122,7 +1122,7 @@ async def retrieve_with_reflection(
 
 ## 20. Build priority
 
-1. **P0 slice, end to end:** full OCR ingestion with the default engine → experiment E2 (chunking × search type, §9.3) → local Chroma with the winning configuration → `answer_question()` / `/ask` / `/chat` with Haiku guardrails, rewrite, retrieve + rerank, Sonnet generation, citations → chat UI → Fly deploy (API + snapshot) → smoke eval (§8.1, 5 conversations) passing → `outputs/acceptance_answers.json` → README + `skills.md`.
+1. **P0 slice, end to end:** full OCR ingestion with the default engine → experiment E2 (chunking × search type, §9.3) → local Chroma with the winning configuration → `answer_question()` / `/ask` / `/chat` with Haiku guardrails, rewrite, retrieve + rerank, Sonnet generation, citations → chat UI → Fly deploy (API + snapshot) → smoke eval (§8.1, 5 conversations) passing → `outputs/acceptance_answers.json` → README + `ai-development-log.md`.
 2. **P1, in order:** full golden set + eval gate (author-verified golden file) → experiments E1 (OCR) and E2 (chunking) → incremental update + review report → reflection loop + memory condensation → confidence/uncertainty → Langfuse traceability → event trigger → live evaluation → E3–E5.
 3. **P2:** Playwright smoke test, extra polish.
 
@@ -1157,3 +1157,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.11 | 2026-12-14 | Langfuse tracing built (§10): one trace per answer keyed by the response `trace_id`, chat sessions, named step observations, generations with model, usage and prompt version, confidence and golden-eval scores, `evaluation` environment, masking, Anthropic SDK duplicate spans filtered; CR12 and S-EVAL-3 updated |
 | 2.12 | 2026-12-14 | Solution overview served at `/overview` with its linked project files, and linked from the chat UI header, so the design can be read without the repository (§7); "Last updated" corrected (missed in 2.10 and 2.11) |
 | 2.13 | 2026-12-14 | Smoke-eval gate made configurable (`SMOKE_EVAL_BLOCKING`, default report-only): a failing smoke eval is published as a report and no longer stops the deploy unless the variable is `true` (§11) |
+| 2.14 | 2026-12-14 | AI-assisted development log renamed `skills.md` → `ai-development-log.md` (the requirement allows "skills.md or equivalent development log"; the file is a log, not a skill); "product owner" → "human developer" |

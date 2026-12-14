@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.14
+Version: 2.15
 Last updated: 2026-12-14
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -768,7 +768,7 @@ Reasons: E2 is ~6 arms × ~57 turns × 4 metrics; IR metrics are ~30 lines each 
 MLflow's install and UI only pay off with many more runs. MLflow (or `ranx` for IR metrics and
 significance tests) is in §18 for when the run count grows.
 
-`experiments/experiments.db` (gitignored; copied to Tigris `experiments/` after each run so results aren't lost):
+`experiments/experiments.db` (committed with `runs.jsonl`, so reviewers see every run; also copied to Tigris `experiments/` after each run):
 
 ```sql
 runs(run_id, experiment, arm, config_json, config_hash, golden_version, index_version,
@@ -898,10 +898,10 @@ ragapp/
 │   ├── integration/           # flows + API with faked LLMs; local Chroma in a temp dir
 │   ├── live/                  # marked `live`, real APIs
 │   └── fixtures/              # 5 real page images, tiny PDFs, canned LLM outputs
-├── experiments/               # experiments.db + runs.jsonl (gitignored; copied to Tigris)
+├── experiments/               # experiments.db + runs.jsonl (committed for review)
 ├── outputs/                   # acceptance_answers.json (committed)
 ├── raw/                       # source PDF (Q1)
-├── data/                      # local object-store mirror + chroma/<index_version>/ (gitignored)
+├── data/                      # local object-store mirror; reviewable outputs committed (see .gitignore)
 ├── deploy/                    # fly.api.toml, fly.jobs.toml
 ├── docs/
 │   ├── spec/                  # rawspec.md, SPEC.md
@@ -1074,7 +1074,7 @@ async def retrieve_with_reflection(
 - Deleting index versions, Tigris objects, experiment runs or golden items.
 
 **Never**
-- Commit secrets, `.env`, `data/` or `experiments/`.
+- Commit secrets, `.env`, API caches or local runtime state (`data/app.db`, unpacked indexes). The reviewable outputs in `data/`, `experiments/` and `reports/` are committed on purpose (v2.15).
 - Ingest or index the Gutenberg HTML/text (it is OCR ground truth only).
 - Let the model answer from general knowledge without book citations.
 - Remove or skip failing tests or eval items to get green.
@@ -1158,3 +1158,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.12 | 2026-12-14 | Solution overview served at `/overview` with its linked project files, and linked from the chat UI header, so the design can be read without the repository (§7); "Last updated" corrected (missed in 2.10 and 2.11) |
 | 2.13 | 2026-12-14 | Smoke-eval gate made configurable (`SMOKE_EVAL_BLOCKING`, default report-only): a failing smoke eval is published as a report and no longer stops the deploy unless the variable is `true` (§11) |
 | 2.14 | 2026-12-14 | AI-assisted development log renamed `skills.md` → `ai-development-log.md` (the requirement allows "skills.md or equivalent development log"; the file is a log, not a skill); "product owner" → "human developer" |
+| 2.15 | 2026-12-14 | Run outputs committed for review: cleaned book, chunks, page OCR and images, live index snapshot and pointer, evaluation and ingestion records, experiment runs, evaluation reports; API caches, unpacked indexes and local runtime state stay ignored (§12, §17) |

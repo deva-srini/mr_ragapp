@@ -1075,3 +1075,9 @@ corrected by hand.
   - Docs-only pushes still skip the deploy, so a later documentation change reaches `/overview`
     with the next code deploy or a manual run of the deploy workflow. Left as is; raised with the
     author.
+  - First deploy of this change was blocked by the smoke eval: C13.1 (penicillin follow-up)
+    declined correctly but said "before antibiotics like penicillin were known", and the
+    `must_not` term list flags "antibiotics" even in a decline. Model wording variation, not
+    caused by this change; re-running the failed jobs passed and deployed. Live check:
+    `/overview` 200, a linked spec page 200, `/overview/files/.env` 404, header link present.
+    Whether declines may name the modern term was raised with the author.

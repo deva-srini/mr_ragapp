@@ -952,3 +952,18 @@ corrected by hand.
   layout had an overflowing box and two misrouted arrows, seen in Chrome and fixed. The first
   automatic deploy run passed checks (6m35s) ∥ image probe (2m22s) → smoke eval (1m34s) and
   started the deploy on its own.
+
+### 53. Code graph (graphify) and hardcoded-values scan — 2026-12-14
+
+- **Goal:** a visual graph of the code base and a report on hardcoded values.
+- **Tools / models:** Claude Code (Opus 5.5) with the graphify skill (AST extraction only, no LLM
+  tokens); a throwaway Python AST scanner.
+- **Key prompts:** "leverage graphify to create a visual graph of the code. Then do a scan on
+  whether there are any hardcoded values within the code base and report".
+- **AI output:** `graphify-out/graph.html`, `GRAPH_REPORT.md`, `graph.json` for `src/` (55 files,
+  1,020 nodes, 2,823 edges, 57 labelled communities; gitignored); a scan of 201 numeric literals,
+  98 named constants and 69 notable strings, classified in chat.
+- **Validation:** graph health reported (310 edges to code outside `src/`, 254 collapsed
+  duplicates, 3 self-loops — expected for code); no secrets or keys in the source.
+- **Corrections / decisions:** findings reported for the product owner to choose which to move to
+  configuration; nothing changed yet.

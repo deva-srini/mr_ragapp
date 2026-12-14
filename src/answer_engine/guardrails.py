@@ -40,6 +40,7 @@ from answer_engine.rewrite import (
     finish_rewrite,
     recent_turns,
 )
+from core import tracing
 from core.config import GuardrailSettings, RewriteSettings
 from core.prompts import PROMPTS_DIR, Prompt
 
@@ -146,13 +147,19 @@ class ClaudeInputClassifier:
         content = f"<message>{message}</message>"
         if earlier:
             content = "<earlier>\n" + "\n".join(earlier) + "\n</earlier>\n\n" + content
-        response = self.client.with_options(timeout=self.timeout_s, max_retries=0).messages.parse(
-            model=self.model,
-            max_tokens=200,
-            system=self.prompt.text,
-            messages=[{"role": "user", "content": content}],
-            output_format=InputVerdict,
-        )
+        request = {
+            "model": self.model,
+            "max_tokens": 200,
+            "system": self.prompt.text,
+            "messages": [{"role": "user", "content": content}],
+        }
+        with tracing.claude_generation(
+            "classify-input", request, prompt=self.prompt.name
+        ) as generation:
+            response = self.client.with_options(
+                timeout=self.timeout_s, max_retries=0
+            ).messages.parse(**request, output_format=InputVerdict)
+            tracing.record_claude(generation, response)
         if response.stop_reason == "refusal":
             # The classifier only labels text; declining to do so is itself a strong signal.
             return InputVerdict(category="toxic", reason="classifier declined the message")
@@ -364,18 +371,24 @@ class ClaudeOutputClassifier:
         self.timeout_s = timeout_s
 
     def classify(self, question: str, answer: str) -> OutputVerdict:
-        response = self.client.with_options(timeout=self.timeout_s, max_retries=0).messages.parse(
-            model=self.model,
-            max_tokens=200,
-            system=self.prompt.text,
-            messages=[
+        request = {
+            "model": self.model,
+            "max_tokens": 200,
+            "system": self.prompt.text,
+            "messages": [
                 {
                     "role": "user",
                     "content": f"<question>{question}</question>\n\n<answer>{answer}</answer>",
                 }
             ],
-            output_format=OutputVerdict,
-        )
+        }
+        with tracing.claude_generation(
+            "classify-output", request, prompt=self.prompt.name
+        ) as generation:
+            response = self.client.with_options(
+                timeout=self.timeout_s, max_retries=0
+            ).messages.parse(**request, output_format=OutputVerdict)
+            tracing.record_claude(generation, response)
         if response.stop_reason == "refusal":
             return OutputVerdict(category="toxic", reason="classifier declined the answer")
         if response.parsed_output is None:

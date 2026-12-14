@@ -28,6 +28,7 @@ from answer_engine.pipeline import AnswerResponse, Confidence
 from answer_engine.rewrite import ChatTurn
 from answer_engine.sessions import SessionStore
 from answer_engine.streaming import Stage, StreamSink
+from core import tracing
 from core.config import Settings, load_settings
 from core.models import Chunk, CleanDocument
 from core.storage.object_store import ObjectNotFoundError, ObjectStore, make_object_store
@@ -52,6 +53,7 @@ class Answerer(Protocol):
         history: list[ChatTurn] = ...,
         memory: str | None = ...,
         sink: StreamSink | None = ...,
+        session_id: str | None = ...,
     ) -> AnswerResponse: ...
 
 
@@ -104,6 +106,7 @@ def create_app(
         yield
         if hasattr(loader, "stop_polling"):
             loader.stop_polling()  # type: ignore[attr-defined]
+        tracing.shutdown()  # send buffered traces before the machine stops
 
     app = FastAPI(title="Public Health Knowledge Assistant", lifespan=lifespan)
 
@@ -158,7 +161,8 @@ def create_app(
         _check_rate(svc(), request)
         if svc().spend.exceeded():
             return _limit_response(body.question)
-        response = svc().pipeline.answer(body.question)
+        with tracing.attributes(metadata={"entrypoint": "api-ask"}):
+            response = svc().pipeline.answer(body.question)
         _charge_retrieval(svc(), response)
         return response
 
@@ -167,11 +171,12 @@ def create_app(
         s = svc()
         _check_rate(s, request)
         session_id, history = _session(s, body)
-        response = (
-            _limit_response(body.message)
-            if s.spend.exceeded()
-            else s.pipeline.answer(body.message, history)
-        )
+        with tracing.attributes(metadata={"entrypoint": "api-chat"}):
+            response = (
+                _limit_response(body.message)
+                if s.spend.exceeded()
+                else s.pipeline.answer(body.message, history, session_id=session_id)
+            )
         _charge_retrieval(s, response)
         return _store(s, session_id, body.message, response)
 
@@ -198,11 +203,14 @@ def create_app(
 
         def work() -> None:
             try:
-                response = (
-                    _limit_response(body.message)
-                    if s.spend.exceeded()
-                    else s.pipeline.answer(body.message, history, sink=Sink())
-                )
+                with tracing.attributes(metadata={"entrypoint": "api-chat-stream"}):
+                    response = (
+                        _limit_response(body.message)
+                        if s.spend.exceeded()
+                        else s.pipeline.answer(
+                            body.message, history, sink=Sink(), session_id=session_id
+                        )
+                    )
                 _charge_retrieval(s, response)
                 final = _store(s, session_id, body.message, response)
                 emit("done", final.model_dump())

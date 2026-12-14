@@ -1,8 +1,8 @@
 # Claude Code skills used in development
 
 The Public Health Knowledge Assistant was built with Claude Code (Claude Opus 5.5). A Claude Code
-*skill* is a packaged set of instructions that Claude loads for a particular kind of work. Three
-skills were invoked during development. This folder holds copies of the two that are open source,
+*skill* is a packaged set of instructions that Claude loads for a particular kind of work. Four
+skills were invoked during development. This folder holds copies of the three that are open source,
 so the workflow they imposed can be read alongside the project's development log
 ([`../skills.md`](../skills.md)).
 
@@ -11,6 +11,7 @@ so the workflow they imposed can be read alongside the project's development log
 | `spec-driven-development` | agent-skills collection (MIT) | [`spec-driven-development/SKILL.md`](spec-driven-development/SKILL.md) |
 | `planning-and-task-breakdown` | agent-skills collection (MIT) | [`planning-and-task-breakdown/SKILL.md`](planning-and-task-breakdown/SKILL.md) and its `references/shared/definition-of-done.md` |
 | `claude-api` | ships with Claude Code | not copied (see below) |
+| `langfuse` | Langfuse skills (MIT) | [`langfuse/SKILL.md`](langfuse/SKILL.md), tracing guide in [`langfuse/references/instrumentation.md`](langfuse/references/instrumentation.md) |
 
 ## spec-driven-development
 
@@ -28,7 +29,7 @@ implement*, with a human approval at each gate. In this project:
   knowledge update);
 - the spec was then locked at v1.0, and planning started only after that approval;
 - every later change is a new spec version with a change-history row and its own commit
-  (currently v2.9), so the spec stays the single source of truth as the design evolves.
+  (currently v2.11), so the spec stays the single source of truth as the design evolves.
 
 ## planning-and-task-breakdown
 
@@ -56,6 +57,23 @@ the server-side refusal fallback, and streaming structured output (`beta.message
 **Not redistributed:** `claude-api` is bundled with Claude Code and its contents are not
 copied here. Anyone using Claude Code already has it.
 
+## langfuse
+
+**When:** adding Langfuse tracing to the answer pipeline and evaluation (`skills.md` entry 56).
+
+**What it did here:** it required reading the current Langfuse documentation before writing
+code, including its "what does a good trace look like" page, and then a loop of running the
+app, fetching the trace back from Langfuse and auditing it against that page. In this project:
+
+- a probe showed that Langfuse's suggested Anthropic integration recorded each streamed answer
+  twice, so the model calls are traced at the app's own adapters instead, with verb-first step
+  names (`classify-input`, `retrieve-context`, `generate-answer`, `verify-citations`);
+- the first audited trace showed every Claude call twice again: the Anthropic SDK now emits its
+  own OpenTelemetry spans, which Langfuse exported alongside ours. They are filtered out, and a
+  test keeps it that way;
+- the audit also led to the service name, readable verified quotes and prompt versions on every
+  generation.
+
 ## Practices that were not separate skills
 
 Test-first development (fakes for every paid API, tests before most modules) and incremental
@@ -67,3 +85,7 @@ written after the code) are recorded in `skills.md`.
 `spec-driven-development` and `planning-and-task-breakdown` are copied unchanged from the
 open-source **agent-skills** collection, MIT License, Copyright (c) 2025 Addy Osmani. The
 licence text is in [`LICENSE-agent-skills`](LICENSE-agent-skills).
+
+`langfuse` is copied unchanged from **langfuse/skills** (commit `efefd93`), MIT License,
+Copyright (c) 2026 Langfuse GmbH; licence text in
+[`LICENSE-langfuse-skills`](LICENSE-langfuse-skills).

@@ -16,6 +16,7 @@ import anthropic
 from pydantic import BaseModel
 
 from answer_engine.concurrency import call_with_timeout, wait_until
+from core import tracing
 from core.config import RewriteSettings
 from core.prompts import Prompt
 
@@ -88,13 +89,19 @@ class ClaudeQueryRewriter:
     def rewrite(
         self, message: str, history: Sequence[ChatTurn], memory: str | None = None
     ) -> QueryUnderstanding:
-        response = self.client.with_options(timeout=self.timeout_s, max_retries=0).messages.parse(
-            model=self.model,
-            max_tokens=500,
-            system=self.prompt.text,
-            messages=[{"role": "user", "content": self._content(message, history, memory)}],
-            output_format=QueryUnderstanding,
-        )
+        request = {
+            "model": self.model,
+            "max_tokens": 500,
+            "system": self.prompt.text,
+            "messages": [{"role": "user", "content": self._content(message, history, memory)}],
+        }
+        with tracing.claude_generation(
+            "rewrite-query", request, prompt=self.prompt.name
+        ) as generation:
+            response = self.client.with_options(
+                timeout=self.timeout_s, max_retries=0
+            ).messages.parse(**request, output_format=QueryUnderstanding)
+            tracing.record_claude(generation, response)
         if response.stop_reason == "refusal" or response.parsed_output is None:
             raise RewriteRefused(f"no rewrite (stop_reason={response.stop_reason})")
         return response.parsed_output

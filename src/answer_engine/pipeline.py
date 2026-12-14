@@ -12,7 +12,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -37,6 +37,7 @@ from answer_engine.limits import SpendMeter
 from answer_engine.retrieve import IndexSource, RetrievedChunk, retriever_from_settings
 from answer_engine.rewrite import ChatTurn, ClaudeQueryRewriter, QueryRewriter
 from answer_engine.streaming import StreamSink
+from core import tracing
 from core.config import (
     ConfidenceSettings,
     GuardrailSettings,
@@ -117,10 +118,46 @@ class AnswerPipeline:
         history: Sequence[ChatTurn] = (),
         memory: str | None = None,
         sink: StreamSink | None = None,
+        session_id: str | None = None,
     ) -> AnswerResponse:
         """The full answer. With a `sink`, progress stages and the answer text are streamed to
-        it as well; the returned response is still the authoritative final answer."""
+        it as well; the returned response is still the authoritative final answer.
+
+        One Langfuse trace per call, with the response's `trace_id` as its id and the chat's
+        `session_id` grouping the turns of a conversation (core.tracing)."""
         trace_id = uuid.uuid4().hex
+        with (
+            tracing.attributes(session_id=session_id, trace_name="answer-question"),
+            tracing.observation("answer-question", trace_id=trace_id, input=question) as root,
+        ):
+            response = self._answer(question, history, memory, sink, trace_id, root)
+            root.update(
+                output=response.answer,
+                metadata={
+                    "answerable": response.answerable,
+                    "blocked_reason": response.blocked_reason,
+                    "confidence": response.confidence.label,
+                    "citations": len(response.supporting_chunks),
+                    "history_turns": len(history),
+                },
+            )
+            if response.blocked_reason is None:
+                root.score_trace(
+                    name="confidence",
+                    value=response.confidence.score,
+                    comment=response.confidence.explanation,
+                )
+        return response
+
+    def _answer(
+        self,
+        question: str,
+        history: Sequence[ChatTurn],
+        memory: str | None,
+        sink: StreamSink | None,
+        trace_id: str,
+        root: Any,
+    ) -> AnswerResponse:
         started = time.perf_counter()
         guards = self.guards
 
@@ -128,16 +165,34 @@ class AnswerPipeline:
         if guards:  # [1] input guardrail ∥ [2] query rewrite
             if sink:
                 sink.status("checking")
-            guarded = understand_and_guard(
-                question,
-                history,
-                classifier=guards.input_classifier,
-                rewriter=guards.rewriter,
-                memory=memory,
-                guardrails=guards.guardrails,
-                rewrite=guards.rewrite,
-                replies=guards.library.replies(),
-            )
+            with tracing.observation("understand-question", input=question) as step:
+                guarded = understand_and_guard(
+                    question,
+                    history,
+                    classifier=guards.input_classifier,
+                    rewriter=guards.rewriter,
+                    memory=memory,
+                    guardrails=guards.guardrails,
+                    rewrite=guards.rewrite,
+                    replies=guards.library.replies(),
+                )
+                rewrite = guarded.rewrite
+                step.update(
+                    output={
+                        "route": guarded.input.route,
+                        "standalone_query": (
+                            rewrite.understanding.standalone_query if rewrite else None
+                        ),
+                        "queries": list(rewrite.queries) if rewrite else [],
+                    },
+                    metadata={
+                        "input_category": guarded.input.category,
+                        "input_reason": guarded.input.reason,
+                        "decided_by": guarded.input.source,
+                        "latency_ms": guarded.latency_ms,
+                    },
+                    level="WARNING" if guarded.input.blocked else None,
+                )
             if guarded.input.blocked or guarded.rewrite is None:
                 log.info("blocked trace_id=%s route=%s", trace_id, guarded.input.route)
                 return blocked(question, guarded.input.reply or "", guarded.input.route, trace_id)
@@ -147,7 +202,25 @@ class AnswerPipeline:
 
         if sink:
             sink.status("searching")
-        chunks = self.retriever.retrieve(query, extra_queries)  # [3]
+        with tracing.observation(
+            "retrieve-context",
+            as_type="retriever",
+            input={"query": query, "extra_queries": list(extra_queries)},
+        ) as step:
+            chunks = self.retriever.retrieve(query, extra_queries)  # [3]
+            step.update(
+                output=[
+                    {
+                        "chunk_id": c.chunk_id,
+                        "doc_id": c.doc_id,
+                        "pages": [c.chunk.pdf_page_start, c.chunk.pdf_page_end],
+                        "heading": c.chunk.heading_path,
+                        "relevance": round(c.score, 4),
+                    }
+                    for c in chunks
+                ],
+                metadata={"index_versions": sorted({c.index_version for c in chunks})},
+            )
         retrieved_at = time.perf_counter()
         if sink:
             sink.status("writing")
@@ -156,15 +229,23 @@ class AnswerPipeline:
 
         response = respond(question, result, trace_id, chunks, self.confidence)
         if guards and response.answerable:  # [5] output guardrail
-            check = check_output(
-                query,
-                response.answer,
-                guards.output_classifier,
-                prompt_fragments=guards.prompt_fragments,
-                max_chars=guards.guardrails.max_answer_chars,
-                timeout_s=guards.guardrails.output_timeout_s,
-                safety_note=guards.library.safety_note(),
-            )
+            with tracing.observation(
+                "check-output", as_type="guardrail", input=response.answer
+            ) as step:
+                check = check_output(
+                    query,
+                    response.answer,
+                    guards.output_classifier,
+                    prompt_fragments=guards.prompt_fragments,
+                    max_chars=guards.guardrails.max_answer_chars,
+                    timeout_s=guards.guardrails.output_timeout_s,
+                    safety_note=guards.library.safety_note(),
+                )
+                step.update(
+                    output={"action": check.action},
+                    metadata=check.model_dump(exclude={"answer"}),
+                    level="WARNING" if check.action != "pass" else None,
+                )
             if check.action == "fallback":
                 response = blocked(question, SAFE_FALLBACK_ANSWER, None, trace_id)
             else:
@@ -264,6 +345,7 @@ def pipeline_from_settings(
     settings: Settings, indexes: IndexSource | None = None, spend: SpendMeter | None = None
 ) -> AnswerPipeline:
     """The real pipeline: Cohere retrieval over `indexes` (default: every live index) and Sonnet."""
+    tracing.configure(settings)
     if indexes is None:
         from answer_engine.index_loader import IndexLoader  # loads Chroma; only when needed
 

@@ -58,3 +58,9 @@ confidence:
   medium_at: 0.5
 
 index_poll_seconds: 60    # API re-reads the live-index pointers this often
+
+# Langfuse tracing (spec §9.4): on when LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY /
+# LANGFUSE_BASE_URL are set; without them it is a no-op.
+tracing:
+  enabled: true
+  sample_rate: 1.0

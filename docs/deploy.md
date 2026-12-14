@@ -60,6 +60,7 @@ Any key can be overridden with an environment variable, nested keys joined with 
 | `ANTHROPIC_API_KEY` | `fly secrets import` | answers, guardrails, query rewrite |
 | `COHERE_API_KEY` | `fly secrets import` | query embeddings, reranking |
 | `ADMIN_TOKEN` | `fly secrets import` | `POST /api/v1/admin/reload` (header `X-Admin-Token`) |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | `fly secrets import` | Langfuse tracing (optional: without them tracing is off) |
 
 ### Health checks
 
@@ -137,7 +138,7 @@ fly volumes list -a ragapp-api
 
 # 2. The remaining Fly secrets, piped from .env (values never on screen).
 #    --stage: applied with the next deploy instead of restarting the machine now.
-grep -E '^(ANTHROPIC_API_KEY|COHERE_API_KEY|ADMIN_TOKEN)=' .env \
+grep -E '^(ANTHROPIC_API_KEY|COHERE_API_KEY|ADMIN_TOKEN|LANGFUSE_[A-Z_]+)=' .env \
   | fly secrets import -a ragapp-api --stage
 fly secrets list -a ragapp-api          # names and digests only
 

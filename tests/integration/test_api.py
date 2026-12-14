@@ -74,7 +74,9 @@ class FakePipeline:
     def __init__(self) -> None:
         self.histories: list[list[ChatTurn]] = []
 
-    def answer(self, question, history=(), memory=None, sink=None) -> AnswerResponse:
+    def answer(
+        self, question, history=(), memory=None, sink=None, session_id=None
+    ) -> AnswerResponse:
         self.histories.append(list(history))
         if sink:
             sink.status("searching")

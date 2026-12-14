@@ -955,14 +955,15 @@ Most of the identifiers are already recorded; the single linked view is not buil
 <tr><td><span class="tag built">built</span></td><td>Model ids in configuration, never hard-coded</td><td><code>config/default.yaml</code></td></tr>
 <tr><td><span class="tag built">built</span></td><td>Experiment runs with resolved config, config hash, golden version, index version and <strong>git SHA</strong>; per-turn scores for paired comparison</td><td><code>experiments.db</code></td></tr>
 <tr><td><span class="tag built">built</span></td><td>Evaluation runs with suite, golden version and status, index version, judge model, cost, per-turn checks, judge verdicts and full responses; Markdown report per run</td><td><code>evaluation.db</code>, <code>reports/eval/</code></td></tr>
-<tr><td><span class="tag desc">described</span></td><td>One Langfuse trace per request: spans for guard, rewrite, each retrieval (index version, k, chunk ids, scores), rerank, generation and output guard. Each LLM span records model, prompt version, tokens, cost and latency. Trace metadata holds session id, index version, doc version, prompt versions, model ids and app git SHA. The <code>trace_id</code> already returned to the UI would open it.</td><td>spec §10; P1</td></tr>
+<tr><td><span class="tag built">built</span></td><td>One Langfuse trace per answered message, keyed by the response's <code>trace_id</code> and grouped by chat session: <code>answer-question</code> → <code>understand-question</code> (input classifier ∥ query rewrite), <code>retrieve-context</code> (embedding, rerank, chunk ids, pages, scores, index versions), <code>write-answer</code> (one <code>generate-answer</code> generation per attempt, <code>verify-citations</code>), <code>check-output</code>. Each model call records the model actually used, prompt version, tokens, cost and latency (time to first token when streamed); the confidence is a trace score. E-mail addresses and phone numbers are masked before export.</td><td><code>core/tracing.py</code>, spec §10</td></tr>
 <tr><td><span class="tag desc">described</span></td><td>Live evaluation: sample min(50, 10%) of a day's traces, score faithfulness and relevancy without references, write scores back to the traces, and flag faithfulness &lt; 0.7</td><td>spec §8.4; P1</td></tr>
-<tr><td><span class="tag desc">described</span></td><td>Ingestion and evaluation runs traced the same way, so an answer links to the run that built its index</td><td>spec §10; P1</td></tr>
+<tr><td><span class="tag built">built</span></td><td>Golden-set evaluation runs traced in a separate <code>evaluation</code> environment, one session per golden conversation, with page recall, faithfulness, key-point coverage and pass/fail attached to each turn's trace as scores</td><td>spec §10</td></tr>
+<tr><td><span class="tag desc">described</span></td><td>Ingestion runs traced, so an answer links to the run that built its index</td><td>spec §10; P1</td></tr>
 </tbody></table></div>
-<p><strong>What you can trace today.</strong> From an answer's <code>trace_id</code>, the logs give its outcome and counts. The response gives the exact chunk ids,
-pages and quotes. <code>/readyz</code> and the chunk metadata give the index version, which leads to the ingestion run and its metrics. The config
-and prompt file names give the model ids and prompt versions for that release. What is missing is one place that joins these per request. That is
-the Langfuse step.</p>
+<p><strong>What you can trace today.</strong> An answer's <code>trace_id</code> opens its Langfuse trace, which joins in one place what the
+guardrails decided and why, the standalone question the rewrite produced, the chunks retrieved with their scores and index version, each answer
+attempt with its prompt version, model, tokens and cost, which quotes were verified or rejected, and the output check. The chat's session groups
+the turns of a conversation. Traces are named and typed so that Langfuse dashboards and evaluators can select steps by name.</p>
 </section>
 
 <!-- ============================================================== 15 -->
@@ -1047,7 +1048,7 @@ each recording the goal, the tools, the key prompts, what was generated, how it 
 </ul>
 
 <h3 id="skills">Claude Code skills</h3>
-<p>A skill is a packaged set of instructions that Claude Code loads for one kind of work. Three were invoked during development. The two open-source
+<p>A skill is a packaged set of instructions that Claude Code loads for one kind of work. Four were invoked during development. The three open-source
 ones are copied, unchanged and with their licence, into <a href="../skills/README.md"><code>skills/</code></a>.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Skill</th><th>Source</th><th>What it did in this project</th></tr></thead>
@@ -1055,6 +1056,7 @@ ones are copied, unchanged and with their licence, into <a href="../skills/READM
 <tr><td><a href="../skills/spec-driven-development/SKILL.md"><code>spec-driven-development</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Set the gated order of work, spec → plan → tasks → implement, with human approval at each gate. The raw notes became a full spec with open questions listed; two review rounds and the scope cuts followed; planning started only after the spec was locked at v1.0. Every later change is a new spec version.</td></tr>
 <tr><td><a href="../skills/planning-and-task-breakdown/SKILL.md"><code>planning-and-task-breakdown</code></a></td><td>agent-skills collection, MIT, © 2025 Addy Osmani</td><td>Turned the locked spec's P0 slice into an implementation plan and a task list: 18 work items in 4 phases, each with acceptance criteria and a verification step, and 4 checkpoints that stop for a human review (<code>skills.md</code> entry 09).</td></tr>
 <tr><td><code>claude-api</code> (<a href="../skills/README.md">notes</a>)</td><td>Bundled with Claude Code; not redistributed</td><td>Current Anthropic SDK reference before writing SDK code: model ids, typed structured output (<code>beta.messages.parse</code>), the refusal fallback, and streaming structured output, which answer streaming is built on (<code>skills.md</code> entry 18).</td></tr>
+<tr><td><a href="../skills/langfuse/SKILL.md"><code>langfuse</code></a></td><td>langfuse/skills, MIT, © 2026 Langfuse GmbH</td><td>Required reading the current Langfuse docs before coding, then a loop of running the app, fetching the trace from Langfuse and auditing it against Langfuse's trace best practices. The audits found that the suggested Anthropic integration double-recorded streamed answers, and that the Anthropic SDK's own spans doubled every call's cost; both are avoided, with tests (<code>skills.md</code> entry 56).</td></tr>
 </tbody></table></div>
 <p class="muted">Test-first development and incremental implementation were followed as part of this workflow; they were not invoked as separate skills.</p>
 
@@ -1139,7 +1141,7 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <tr><td>Single machine</td><td>Sessions and spend live in one SQLite file, so scaling out needs a shared store first. No load test has been run.</td></tr>
 <tr><td>Ingestion location</td><td>Ingestion runs on an operator's machine. The local and bucket pointers are separate, so local development can use a different index from production.</td></tr>
 <tr><td>Deploy approval</td><td>Code deploys automatically once the checks and the smoke evaluation pass; there is no human approval step for code changes (index changes still need <code>approve</code>).</td></tr>
-<tr><td>Not built yet (P1)</td><td>Langfuse tracing, live evaluation, incremental page-level re-ingestion with a change report, the reflection (sufficiency) loop, memory condensation, the cloud and webhook ingestion triggers (<code>/admin/ingest</code>, <code>/webhooks/tigris</code>), the OpenAI second judge and RAGAS metrics, the full evaluation gate.</td></tr>
+<tr><td>Not built yet (P1)</td><td>Tracing of ingestion runs, live evaluation, incremental page-level re-ingestion with a change report, the reflection (sufficiency) loop, memory condensation, the cloud and webhook ingestion triggers (<code>/admin/ingest</code>, <code>/webhooks/tigris</code>), the OpenAI second judge and RAGAS metrics, the full evaluation gate.</td></tr>
 </tbody></table></div>
 </section>
 
@@ -1156,7 +1158,7 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
   <li><strong>A larger golden set</strong> to separate the close E2 configurations: the re-run on the reviewed set (C16) gave identical results, and 57 questions can't tell a 4-point difference from noise.</li>
   <li><strong>Calibrate confidence (E3):</strong> fit the weights on judged correctness and test that "high" answers are correct more often than "low" ones. E3 also covers <code>final_k</code> and reflection rounds.</li>
   <li><strong>OCR accuracy (E1):</strong> CER/WER against the Gutenberg text for RapidOCR, Tesseract, EasyOCR and a VLM, with and without upscaling, plus a quality gate that sends weak pages to the VLM.</li>
-  <li><strong>Langfuse</strong> traces linking answer ↔ retrieved chunks ↔ prompt version ↔ model ↔ index version, then live reference-free evaluation on sampled traces.</li>
+  <li><strong>Live evaluation on Langfuse traces:</strong> reference-free faithfulness and relevancy on a daily sample of production traces, written back as scores, plus tracing of ingestion runs.</li>
   <li><strong>Incremental page-level ingestion</strong> with a change report. Pages are diffed by masked perceptual hash and blocks by content hash, so only changed text is re-embedded. The HTML report shows page images side by side, text diffs, chunk changes and smoke-eval deltas.</li>
   <li><strong>Reflection loop and memory:</strong> a Haiku sufficiency check with up to 3 retrieval rounds, and condensed session memory every 6 turns.</li>
   <li><strong>Ingestion in the cloud:</strong> one-off Fly machines started on demand, on a daily schedule or by a Tigris upload webhook.</li>

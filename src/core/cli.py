@@ -160,10 +160,13 @@ def ask(
     if not questions:
         console.print('Give a question, e.g. ragapp ask "Why is fresh air important?"')
         raise typer.Exit(1)
+    from core import tracing
+
     pipeline = _open_pipeline(index_version)
     for text in questions:
         started = time.perf_counter()
-        response = answer_question(text, pipeline=pipeline)
+        with tracing.attributes(metadata={"entrypoint": "cli-ask"}):
+            response = answer_question(text, pipeline=pipeline)
         seconds = time.perf_counter() - started
         console.rule(f"[bold]{text}")
         console.print(Panel(response.answer, title="Answer", title_align="left"))
@@ -210,11 +213,14 @@ def chat(
     """Interactive chat in the terminal. Follow-up questions keep the conversation (the last
     exchanges are used to rewrite them), like the chat UI and `POST /api/v1/chat`."""
     import time
+    import uuid
 
     from answer_engine.rewrite import ChatTurn
+    from core import tracing
 
     pipeline = _open_pipeline(index_version)
     history: list[ChatTurn] = []
+    session_id = f"cli-{uuid.uuid4().hex[:16]}"  # groups this conversation's traces
     guards = getattr(pipeline, "guards", None)
     subject = guards.library.subject if guards else "the documents in this library"
     console.print(CHAT_HELP.format(subject=subject), markup=True, highlight=False)
@@ -230,11 +236,13 @@ def chat(
             break
         if text.lower() == "/new":
             history.clear()
+            session_id = f"cli-{uuid.uuid4().hex[:16]}"
             console.print("[dim]New conversation.[/dim]")
             continue
         sink = _ConsoleSink()
         started = time.perf_counter()
-        response = pipeline.answer(text, history, sink=sink)
+        with tracing.attributes(metadata={"entrypoint": "cli-chat"}):
+            response = pipeline.answer(text, history, sink=sink, session_id=session_id)
         seconds = time.perf_counter() - started
         if sink.streamed != response.answer:  # not streamed, or changed after checking
             prefix = "\n" if sink.streamed else ""
@@ -247,6 +255,7 @@ def chat(
             ChatTurn(role="user", content=text),
             ChatTurn(role="assistant", content=response.answer),
         ]
+    tracing.flush()
 
 
 @eval_app.command("golden")

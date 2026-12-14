@@ -29,6 +29,7 @@ from rich.table import Table
 from answer_engine.limits import SpendMeter
 from answer_engine.pipeline import AnswerResponse
 from answer_engine.rewrite import ChatTurn
+from core import tracing
 from core.config import Settings
 from core.models import Chunk
 from core.storage.sqlite import connect
@@ -254,28 +255,66 @@ def run_suite(
     started = datetime.now(UTC)
     clock = time.perf_counter()
     conversations = golden.suite(suite)
+    run_id = f"{suite}-{started:%Y%m%d-%H%M%S}"
 
     def one(conversation: Conversation) -> list[TurnResult]:
-        turns = run_conversation(
-            conversation, pipeline, chunks, judge, prompt_fragments, history_turns
-        )
+        # Evaluation traces stay out of production views: own environment, one session per
+        # golden conversation, the run id in the metadata.
+        with tracing.attributes(
+            environment="evaluation",
+            session_id=f"{run_id}/{conversation.id}",
+            metadata={"eval_run": run_id, "suite": suite},
+        ):
+            turns = run_conversation(
+                conversation, pipeline, chunks, judge, prompt_fragments, history_turns
+            )
         if on_turns:
             on_turns(turns)
         return turns
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         turns = [t for result in pool.map(one, conversations) for t in result]
+    gate = apply_gate(turns, thresholds, judged=judge is not None)
+    score_traces(turns)
     return SuiteRun(
-        run_id=f"{suite}-{started:%Y%m%d-%H%M%S}",
+        run_id=run_id,
         suite=suite,
         golden_version=str(golden.version),
         golden_status=golden.status,
         judge_model=judge.model if judge else None,
         turns=turns,
-        gate=apply_gate(turns, thresholds, judged=judge is not None),
+        gate=gate,
         started_at=started.isoformat(),
         duration_s=round(time.perf_counter() - clock, 1),
     )
+
+
+def score_traces(turns: Sequence[TurnResult]) -> None:
+    """Attach each turn's evaluation results to its Langfuse trace as scores."""
+    client = tracing.client()
+    for turn in turns:
+        trace_id = turn.response.get("trace_id")
+        if not trace_id:
+            continue
+        scores: dict[str, float | None] = {
+            "page_recall": turn.page_recall,
+            "faithfulness": turn.judge.faithfulness if turn.judge else None,
+            "key_point_coverage": turn.judge.key_point_coverage if turn.judge else None,
+        }
+        for name, value in scores.items():
+            if value is not None:
+                client.create_score(
+                    trace_id=trace_id, name=name, value=value, environment="evaluation"
+                )
+        client.create_score(
+            trace_id=trace_id,
+            name="eval_passed",
+            value=1 if turn.passed else 0,
+            data_type="BOOLEAN",
+            comment="; ".join(turn.failures) or None,
+            environment="evaluation",
+        )
+    tracing.flush()
 
 
 # --------------------------------------------------------------------------- gate

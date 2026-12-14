@@ -5,6 +5,7 @@ misses its deadline is abandoned, not killed: its thread finishes in the backgro
 the client's own request timeout (the Claude adapters set it to the same value).
 """
 
+import contextvars
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -14,7 +15,9 @@ EXECUTOR = ThreadPoolExecutor(max_workers=32, thread_name_prefix="answer-engine"
 
 
 def submit[T](fn: Callable[[], T]) -> Future[T]:
-    return EXECUTOR.submit(fn)
+    """Run `fn` in the pool with the caller's context, so its trace observations nest under
+    the step that started it."""
+    return EXECUTOR.submit(contextvars.copy_context().run, fn)
 
 
 def wait_until[T](future: Future[T], deadline: float) -> T:

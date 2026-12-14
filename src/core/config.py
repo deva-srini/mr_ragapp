@@ -97,6 +97,13 @@ class ConfidenceSettings(BaseModel):
     medium_at: float = 0.5  # score >= this is "medium", below is "low"
 
 
+class TracingSettings(BaseModel):
+    """Langfuse tracing (spec §9.4). It is on only when the Langfuse keys are set as well."""
+
+    enabled: bool = True
+    sample_rate: float = 1.0  # share of traces sent; 1.0 = every request
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_nested_delimiter="__", extra="ignore")
 
@@ -112,10 +119,14 @@ class Settings(BaseSettings):
     generation: GenerationSettings = GenerationSettings()
     confidence: ConfidenceSettings = ConfidenceSettings()
     index_poll_seconds: float = 60.0  # how often the API checks the live-index pointers
+    tracing: TracingSettings = TracingSettings()
 
     anthropic_api_key: SecretStr | None = None
     cohere_api_key: SecretStr | None = None
     admin_token: SecretStr | None = None
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: str | None = None  # e.g. https://cloud.langfuse.com (EU)
 
     # SQLite files, one per component (spec D-6), all under data_dir.
     @property

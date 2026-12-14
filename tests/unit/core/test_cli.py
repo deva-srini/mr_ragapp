@@ -80,7 +80,7 @@ class FakeChatPipeline:
     def __init__(self) -> None:
         self.histories: list[list[tuple[str, str]]] = []
 
-    def answer(self, question, history=(), memory=None, sink=None):
+    def answer(self, question, history=(), memory=None, sink=None, session_id=None):
         from answer_engine.pipeline import AnswerResponse, Confidence, SupportingChunk
 
         self.histories.append([(t.role, t.content) for t in history])

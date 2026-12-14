@@ -1007,3 +1007,42 @@ corrected by hand.
 - **Validation:** test written first (exit 3, exactly one output line); 278 unit tests pass.
 - **Corrections / decisions:** found because a second Anthropic credit exhaustion blocked the
   automatic deploy of the configuration refactor (the gate worked: nothing was deployed).
+
+### 56. Langfuse tracing — 2026-12-14
+
+- **Goal:** trace the application in Langfuse following Langfuse's best practices.
+- **Tools / models:** Claude Code (Opus 5.5) with the `langfuse` skill (langfuse/skills, MIT,
+  installed to `~/.claude/skills/langfuse` and copied to `skills/langfuse`); Langfuse Python SDK
+  5.3.0 (latest); `@langfuse/cli` to read traces back.
+- **Key prompts:** "Install the Langfuse AI skill from github.com/langfuse/skills and use it to
+  add tracing to this application with Langfuse following best practices. I have added the
+  apikey in .env".
+- **AI output:** `core/tracing.py` (client from settings, masking, span filter, Claude
+  generation helpers); one trace per answer keyed by the response `trace_id`, chat
+  `session_id`, step observations (`understand-question`, `retrieve-context`, `write-answer`,
+  `check-output`), generations for every Claude call with model, usage, prompt version and
+  time to first token, embedding and rerank observations for Cohere, `verify-citations`
+  guardrail, `confidence` score; evaluation runs in an `evaluation` environment with
+  page recall, faithfulness, key-point coverage and pass/fail as scores; the thread pool copies
+  the trace context. Settings `tracing` + `LANGFUSE_*` keys; spec v2.11 (§10); README,
+  `.env.example`, `docs/deploy.md`, solution overview, `skills/README.md`.
+- **Validation:** 5 tracing tests with an in-memory exporter (tree shape, trace id = response
+  id, session, thread nesting, blocked path, masking, filter with a positive control); 318
+  tests, pyright, ruff. Live check as the skill requires: a two-turn `ragapp chat` and one
+  `ragapp ask` sent to Langfuse, traces fetched with the CLI and audited against
+  langfuse.com/docs/observability/best-practices (≈ $0.03 per question in the trace's cost).
+- **Corrections / decisions:**
+  - The skill prefers a framework integration. A probe of `opentelemetry-instrumentation-anthropic`
+    showed it records each streamed answer twice (one span with 0 tokens) under a generic name,
+    so Claude calls are traced at the app's own adapters instead (decided by Claude, explained
+    to the author).
+  - First audit: every Claude call appeared twice and the trace cost was doubled. The Anthropic
+    SDK (v2.20) emits its own OpenTelemetry spans, which Langfuse's default filter exports.
+    Fixed by filtering the `com.anthropic.sdk.python` scope; a test guards it.
+  - Also from the audit: service name set to `ragapp`; verified quotes shown with their chunk
+    ids; prompt version recorded on every generation.
+  - First version of the root-span test assumed no parent; the SDK gives a caller-chosen trace
+    id a placeholder parent and marks the root with an attribute. Test corrected.
+  - Staging the Langfuse keys as Fly secrets was blocked by the permission policy; left to the
+    author (command in `docs/deploy.md`). Until then production tracing is off, not broken.
+  - Not traced yet: ingestion runs; CI smoke evaluations (no Langfuse secrets in GitHub).

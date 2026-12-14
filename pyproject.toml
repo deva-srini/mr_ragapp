@@ -10,6 +10,7 @@ dependencies = [
     "chromadb>=1.0",
     "cohere>=5.13",
     "fastapi>=0.115",
+    "langfuse>=5.3.0",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "pyyaml>=6.0",

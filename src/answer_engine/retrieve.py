@@ -10,6 +10,7 @@ from typing import Literal, Protocol
 import cohere
 
 from answer_engine.lexical import weighted
+from core import tracing
 from core.config import Settings
 from core.models import Chunk
 
@@ -79,12 +80,17 @@ class CohereQueryEmbedder:
         self.client = client
 
     def embed_query(self, text: str) -> list[float]:
-        response = self.client.embed(
-            model=self.model,
-            input_type="search_query",
-            texts=[text],
-            embedding_types=["float"],
-        )
+        with tracing.observation(
+            "embed-query", as_type="embedding", model=self.model, input=text
+        ) as embedding:
+            response = self.client.embed(
+                model=self.model,
+                input_type="search_query",
+                texts=[text],
+                embedding_types=["float"],
+            )
+            tokens = _billed(response, "input_tokens")
+            embedding.update(usage_details={"input": tokens} if tokens is not None else None)
         return (response.embeddings.float_ or [[]])[0]
 
 
@@ -94,10 +100,27 @@ class CohereReranker:
         self.client = client
 
     def rerank(self, query: str, documents: list[str], top_n: int) -> list[tuple[int, float]]:
-        response = self.client.rerank(
-            model=self.model, query=query, documents=documents, top_n=top_n
-        )
-        return [(r.index, r.relevance_score) for r in response.results]
+        with tracing.observation(
+            "rerank-passages",
+            as_type="retriever",
+            input={"query": query, "documents": len(documents), "top_n": top_n},
+            metadata={"model": self.model},
+        ) as rerank:
+            response = self.client.rerank(
+                model=self.model, query=query, documents=documents, top_n=top_n
+            )
+            ranked = [(r.index, r.relevance_score) for r in response.results]
+            rerank.update(
+                output=[{"document": i, "relevance": round(s, 4)} for i, s in ranked],
+                metadata={"model": self.model, "search_units": _billed(response, "search_units")},
+            )
+        return ranked
+
+
+def _billed(response: object, unit: str) -> int | None:
+    """Units Cohere billed for a call (embed: input_tokens, rerank: search_units)."""
+    value = getattr(getattr(getattr(response, "meta", None), "billed_units", None), unit, None)
+    return int(value) if value is not None else None
 
 
 @dataclass(frozen=True)

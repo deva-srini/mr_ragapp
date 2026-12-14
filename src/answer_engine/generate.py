@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from answer_engine.retrieve import RetrievedChunk
 from answer_engine.streaming import AnswerTextExtractor, StreamSink
+from core import tracing
 from core.config import GenerationSettings
 from core.llm import FALLBACK_BETA
 from core.models import Chunk
@@ -288,6 +289,17 @@ class AnswerGenerator:
         retry first tells the sink to discard what it has shown."""
         if not chunks:
             return GenerationResult(_declined(NOTHING_FOUND_ANSWER), [], "not_covered", 0)
+        with tracing.observation("write-answer", input={"question": question}) as span:
+            result = self._generate(question, chunks, sink)
+            span.update(
+                output={"outcome": result.outcome, "answer": result.answer.answer},
+                metadata={"attempts": result.attempts, "rejected_quotes": len(result.rejected)},
+            )
+        return result
+
+    def _generate(
+        self, question: str, chunks: Sequence[RetrievedChunk], sink: StreamSink | None
+    ) -> GenerationResult:
         context = build_context(chunks)
         feedback: str | None = None
         rejected: list[RejectedCitation] = []
@@ -300,9 +312,24 @@ class AnswerGenerator:
             if not draft.answerable:
                 answer = draft.model_copy(update={"citations": []})
                 return GenerationResult(answer, [], "not_covered", attempt, rejected=rejected)
-            verified, failed = verify_citations(
-                draft, chunks, self.settings.min_quote_words, self.settings.max_quote_words
-            )
+            with tracing.observation(
+                "verify-citations",
+                as_type="guardrail",
+                input=[c.model_dump() for c in draft.citations],
+                metadata={"attempt": attempt},
+            ) as check:
+                verified, failed = verify_citations(
+                    draft, chunks, self.settings.min_quote_words, self.settings.max_quote_words
+                )
+                check.update(
+                    output={
+                        "verified": [{"chunk_id": c.chunk_id, "quote": c.quote} for c in verified],
+                        "rejected": [
+                            {"chunk_id": r.citation.chunk_id, "reason": r.reason} for r in failed
+                        ],
+                    },
+                    level="WARNING" if not verified else None,
+                )
             rejected.extend(failed)
             if verified:
                 kept = [Citation(chunk_id=c.chunk_id, quote=c.quote) for c in verified]
@@ -387,8 +414,16 @@ class ClaudeAnswerModel:
     def generate(
         self, question: str, context: str, feedback: str | None = None
     ) -> GeneratedAnswer | None:
+        request = self._request(question, context, feedback)
         try:
-            response = self.client.beta.messages.parse(**self._request(question, context, feedback))
+            with tracing.claude_generation(
+                "generate-answer",
+                request,
+                prompt=self.prompt.name,
+                metadata={"retry": feedback is not None},
+            ) as generation:
+                response = self.client.beta.messages.parse(**request)
+                tracing.record_claude(generation, response)
             if response.stop_reason == "refusal" or response.parsed_output is None:
                 return None
             return response.parsed_output
@@ -400,14 +435,26 @@ class ClaudeAnswerModel:
         self, question: str, context: str, feedback: str | None, on_text: Callable[[str], None]
     ) -> GeneratedAnswer | None:
         extractor = AnswerTextExtractor()
+        request = self._request(question, context, feedback)
         try:
-            with self.client.beta.messages.stream(
-                **self._request(question, context, feedback)
-            ) as s:
+            with (
+                tracing.claude_generation(
+                    "generate-answer",
+                    request,
+                    prompt=self.prompt.name,
+                    metadata={"retry": feedback is not None, "streamed": True},
+                ) as generation,
+                self.client.beta.messages.stream(**request) as s,
+            ):
+                first = True
                 for piece in s.text_stream:
+                    if first:
+                        tracing.mark_first_token(generation)
+                        first = False
                     if text := extractor.feed(piece):
                         on_text(text)
                 message = s.get_final_message()
+                tracing.record_claude(generation, message)
             if self.on_usage:
                 self.on_usage(message.model, message.usage)
             if message.stop_reason == "refusal" or message.parsed_output is None:

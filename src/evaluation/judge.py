@@ -17,6 +17,7 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from answer_engine.rewrite import ChatTurn
+from core import tracing
 from core.llm import FALLBACK_BETA
 from core.models import Chunk
 from core.prompts import Prompt
@@ -152,15 +153,22 @@ class ClaudeJudge:
         self.on_usage = on_usage
 
     def grade(self, item: JudgeInput) -> JudgeVerdict:
-        response = self.client.beta.messages.parse(
-            model=self.model,
-            max_tokens=4000,
-            system=self.prompt.text,
-            messages=[{"role": "user", "content": render(item)}],
-            output_format=JudgeVerdict,
-            betas=[FALLBACK_BETA],
-            fallbacks="default",
-        )
+        request = {
+            "model": self.model,
+            "max_tokens": 4000,
+            "system": self.prompt.text,
+            "messages": [{"role": "user", "content": render(item)}],
+        }
+        with tracing.claude_generation(
+            "grade-answer", request, prompt=self.prompt.name
+        ) as generation:
+            response = self.client.beta.messages.parse(
+                **request,
+                output_format=JudgeVerdict,
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            )
+            tracing.record_claude(generation, response)
         if self.on_usage:
             self.on_usage(self.model, response.usage)
         if response.stop_reason == "refusal" or response.parsed_output is None:

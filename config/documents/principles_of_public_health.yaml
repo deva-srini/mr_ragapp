@@ -5,6 +5,16 @@
 
 doc_id: principles_of_public_health
 title: Principles of Public Health
+# How the assistant names and describes this book to users (refusals, redirects, help, safety
+# note); read by src/answer_engine/library.py.
+display_name: Principles of Public Health (Thomas D. Tuttle, 1910)
+description: a school book on hygiene and disease prevention
+year: 1910
+example_questions:
+  - What are the main ways to fight disease germs according to the book?
+  - How does the book describe the importance of pure air?
+  - How do flies spread disease according to the book?
+  - Why does the book say fresh air matters, even at night?
 source: raw/principles_of_public_health.pdf
 
 ocr:

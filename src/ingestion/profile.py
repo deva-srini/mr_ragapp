@@ -62,6 +62,10 @@ class ChunkingRules(BaseModel):
 class DocumentProfile(BaseModel):
     doc_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_]{1,62}[a-z0-9]$")
     title: str
+    display_name: str | None = None  # how the assistant names the book to users
+    description: str = ""
+    year: int | None = None
+    example_questions: list[str] = []
     source: Path
     ocr: OcrRules = OcrRules()
     clutter: list[str] = []  # lines to drop: browser headers, running titles, page counters

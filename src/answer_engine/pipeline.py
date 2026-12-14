@@ -11,7 +11,7 @@ import logging
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from pydantic import BaseModel
@@ -32,11 +32,18 @@ from answer_engine.guardrails import (
     load_prompt_fragments,
     understand_and_guard,
 )
+from answer_engine.library import Library, library_of
 from answer_engine.limits import SpendMeter
 from answer_engine.retrieve import IndexSource, RetrievedChunk, retriever_from_settings
 from answer_engine.rewrite import ChatTurn, ClaudeQueryRewriter, QueryRewriter
 from answer_engine.streaming import StreamSink
-from core.config import GuardrailSettings, RewriteSettings, Settings, load_settings
+from core.config import (
+    ConfidenceSettings,
+    GuardrailSettings,
+    RewriteSettings,
+    Settings,
+    load_settings,
+)
 from core.llm import client_from_settings
 from core.prompts import load_prompt
 
@@ -88,15 +95,21 @@ class Guards:
     guardrails: GuardrailSettings
     rewrite: RewriteSettings
     prompt_fragments: tuple[str, ...]
+    library: Library = field(default_factory=Library)
 
 
 class AnswerPipeline:
     def __init__(
-        self, retriever: ChunkRetriever, generator: AnswerGenerator, guards: Guards | None = None
+        self,
+        retriever: ChunkRetriever,
+        generator: AnswerGenerator,
+        guards: Guards | None = None,
+        confidence: ConfidenceSettings | None = None,
     ) -> None:
         self.retriever = retriever
         self.generator = generator
         self.guards = guards
+        self.confidence = confidence or ConfidenceSettings()
 
     def answer(
         self,
@@ -123,6 +136,7 @@ class AnswerPipeline:
                 memory=memory,
                 guardrails=guards.guardrails,
                 rewrite=guards.rewrite,
+                replies=guards.library.replies(),
             )
             if guarded.input.blocked or guarded.rewrite is None:
                 log.info("blocked trace_id=%s route=%s", trace_id, guarded.input.route)
@@ -140,7 +154,7 @@ class AnswerPipeline:
         result = self.generator.generate(query, chunks, sink)  # [4] generate + verify citations
         generated_at = time.perf_counter()
 
-        response = respond(question, result, trace_id, chunks)
+        response = respond(question, result, trace_id, chunks, self.confidence)
         if guards and response.answerable:  # [5] output guardrail
             check = check_output(
                 query,
@@ -149,6 +163,7 @@ class AnswerPipeline:
                 prompt_fragments=guards.prompt_fragments,
                 max_chars=guards.guardrails.max_answer_chars,
                 timeout_s=guards.guardrails.output_timeout_s,
+                safety_note=guards.library.safety_note(),
             )
             if check.action == "fallback":
                 response = blocked(question, SAFE_FALLBACK_ANSWER, None, trace_id)
@@ -191,6 +206,7 @@ def respond(
     result: GenerationResult,
     trace_id: str,
     chunks: Sequence[RetrievedChunk] = (),
+    rule: ConfidenceSettings | None = None,
 ) -> AnswerResponse:
     by_id = {c.chunk_id: c.chunk for c in chunks}
     return AnswerResponse(
@@ -210,17 +226,19 @@ def respond(
             for c in result.citations
         ],
         answerable=result.outcome == "answered",
-        confidence=confidence(result),
+        confidence=confidence(result, rule),
         uncertainty=result.answer.uncertainty,
         trace_id=trace_id,
     )
 
 
-def confidence(result: GenerationResult) -> Confidence:
+def confidence(result: GenerationResult, rule: ConfidenceSettings | None = None) -> Confidence:
     """Interim rule until experiment E3 calibrates spec §6.7. Same weights, but two signals are
     stand-ins: the share of the model's citations that verified (for "share of answer sentences
     with a verified citation", which needs sentence-level citations) and "answered on the first
-    attempt" (for the retrieval stop reason, which needs the reflection loop)."""
+    attempt" (for the retrieval stop reason, which needs the reflection loop). Weights and
+    label cut-offs come from `confidence` in the settings."""
+    rule = rule or ConfidenceSettings()
     if result.outcome != "answered":
         return Confidence(
             score=0.0, label="low", explanation="No answer backed by the book's words."
@@ -228,8 +246,13 @@ def confidence(result: GenerationResult) -> Confidence:
     top = max(c.relevance for c in result.citations)
     supported = len(result.citations) / max(result.proposed, 1)
     first_try = 1.0 if result.attempts == 1 else 0.0
-    score = round(0.4 * top + 0.4 * supported + 0.2 * first_try, 2)
-    label = "high" if score >= 0.75 else "medium" if score >= 0.5 else "low"
+    score = round(
+        rule.relevance_weight * top
+        + rule.verified_weight * supported
+        + rule.first_try_weight * first_try,
+        2,
+    )
+    label = "high" if score >= rule.high_at else "medium" if score >= rule.medium_at else "low"
     explanation = (
         f"Best cited passage relevance {top:.2f}; {len(result.citations)} of {result.proposed} "
         f"quotes matched the book; answered on attempt {result.attempts}."
@@ -249,10 +272,13 @@ def pipeline_from_settings(
         indexes = loader
     # One client: one warm connection pool. With a spend meter, every call's usage is recorded.
     client = client_from_settings(settings, spend.http_hook() if spend else None)
+    generation = settings.generation
     model = ClaudeAnswerModel(
         settings.models.answer,
         load_prompt(ANSWER_PROMPT),
         client,
+        effort=generation.effort,
+        max_tokens=generation.max_tokens,
         on_usage=spend.record_usage if spend else None,
     )
     rails = settings.guardrails
@@ -273,9 +299,13 @@ def pipeline_from_settings(
         guardrails=rails,
         rewrite=settings.rewrite,
         prompt_fragments=tuple(load_prompt_fragments()),
+        library=library_of(indexes.current()),
     )
     return AnswerPipeline(
-        retriever_from_settings(settings, indexes), AnswerGenerator(model), guards
+        retriever_from_settings(settings, indexes),
+        AnswerGenerator(model, generation),
+        guards,
+        settings.confidence,
     )
 
 

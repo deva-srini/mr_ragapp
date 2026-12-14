@@ -82,14 +82,13 @@ def search(
     console.print(table)
 
 
-GOLDEN_FILE = Path("eval/golden/golden.v1.yaml")
-
-
-def acceptance_questions(golden_file: Path = GOLDEN_FILE) -> list[str]:
+def acceptance_questions(golden_file: Path | None = None) -> list[str]:
     """The first turn of every golden conversation tagged `acceptance` (AQ1-AQ3)."""
     import yaml
 
-    golden = yaml.safe_load(golden_file.read_text())
+    from evaluation.golden import GOLDEN_PATH
+
+    golden = yaml.safe_load((golden_file or GOLDEN_PATH).read_text())
     return [
         c["turns"][0]["user"]
         for c in golden["conversations"]
@@ -172,9 +171,8 @@ def ask(
 
 
 CHAT_HELP = (
-    "Ask about [italic]Principles of Public Health[/italic]. Follow-up questions use the "
-    "conversation so far. Type [bold]/new[/bold] to start over, [bold]/exit[/bold] (or Ctrl-D) "
-    "to quit."
+    "Ask about {subject}. Follow-up questions use the conversation so far. Type "
+    "[bold]/new[/bold] to start over, [bold]/exit[/bold] (or Ctrl-D) to quit."
 )
 _STAGES = {
     "checking": "checking your question",
@@ -217,7 +215,9 @@ def chat(
 
     pipeline = _open_pipeline(index_version)
     history: list[ChatTurn] = []
-    console.print(CHAT_HELP)
+    guards = getattr(pipeline, "guards", None)
+    subject = guards.library.subject if guards else "the documents in this library"
+    console.print(CHAT_HELP.format(subject=subject), markup=True, highlight=False)
     while True:
         try:
             text = console.input("\n[bold]You:[/bold] ").strip()
@@ -354,7 +354,7 @@ def ingest_runs(limit: int = typer.Option(10, help="How many recent runs to show
     from ingestion.runs import INGESTION_DDL
 
     settings = load_settings()
-    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+    with connect(settings.ingestion_db, INGESTION_DDL) as conn:
         rows = conn.execute(
             "SELECT run_id, status, started_at, summary FROM runs ORDER BY started_at DESC LIMIT ?",
             (limit,),

@@ -98,7 +98,7 @@ def create_app(
         state["s"] = services or _build_services()
         loader = state["s"].indexes
         if start_background and hasattr(loader, "start_polling"):
-            loader.start_polling(60.0)  # type: ignore[attr-defined]
+            loader.start_polling(state["s"].settings.index_poll_seconds)  # type: ignore[attr-defined]
         if start_background:
             threading.Thread(target=_warm_up, args=(state["s"],), daemon=True).start()
         yield
@@ -288,14 +288,14 @@ def _build_services() -> Services:
 
     settings = load_settings()
     limits = settings.limits
-    spend = SpendMeter(settings.data_dir / "app.db", limits.daily_spend_usd, limits.prices)
+    spend = SpendMeter(settings.app_db, limits.daily_spend_usd, limits.prices)
     loader = IndexLoader(settings)
     loader.refresh()
     return Services(
         settings=settings,
         pipeline=pipeline_from_settings(settings, loader, spend),
         indexes=loader,
-        sessions=SessionStore(settings.data_dir / "app.db"),
+        sessions=SessionStore(settings.app_db),
         limiter=RateLimiter(limits.requests_per_minute, limits.requests_per_day),
         spend=spend,
         store=make_object_store(settings),
@@ -393,7 +393,7 @@ def _record_metric(s: Services, request_id: str, request: Request, status: int, 
     from datetime import UTC, datetime
 
     try:
-        with connect(s.settings.data_dir / "app.db", METRICS_DDL) as conn:
+        with connect(s.settings.app_db, METRICS_DDL) as conn:
             conn.execute(
                 "INSERT INTO request_metrics VALUES (?,?,?,?,?,?,?)",
                 (

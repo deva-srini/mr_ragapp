@@ -231,6 +231,7 @@ def run(settings: Settings, doc_id: str, log: Callable[[str], None] = print) -> 
                     golden.status,
                     manifest.index_version,
                     elapsed / len(results),
+                    settings,
                 )
             )
         log(f"{chunk_set.strategy}: {len(units)} search units, {elapsed:.1f}s")
@@ -247,6 +248,7 @@ def _record(
     golden_status: str,
     index_version: str,
     duration_s: float,
+    settings: Settings,
 ) -> str:
     def mean(field: str) -> float:
         return float(np.mean([getattr(r, field) for r in per_turn.values()]))
@@ -275,8 +277,8 @@ def _record(
         "search": search,
         "pool": pool_size,
         "final_k": FINAL_K,
-        "rerank": "rerank-v3.5",
-        "embed": "embed-v4.0",
+        "rerank": settings.models.rerank,
+        "embed": settings.models.embed,
         "golden": str(GOLDEN_PATH),
     }
     return record_run(

@@ -41,3 +41,20 @@ guardrails:
 rewrite:
   timeout_s: 2.5          # falls back to the raw query (1.5 s cut off most follow-up rewrites)
   history_turns: 4
+
+generation:
+  max_tokens: 8000
+  effort: low
+  max_attempts: 2         # first draft + one retry when no citation checks out
+  min_quote_words: 3
+  max_quote_words: 40     # longer matched quotes are shortened, not dropped (T11)
+
+# Interim confidence rule (spec §6.7); experiment E3 calibrates these.
+confidence:
+  relevance_weight: 0.4
+  verified_weight: 0.4
+  first_try_weight: 0.2
+  high_at: 0.75
+  medium_at: 0.5
+
+index_poll_seconds: 60    # API re-reads the live-index pointers this often

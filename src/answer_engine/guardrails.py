@@ -24,7 +24,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -32,6 +32,7 @@ import anthropic
 from pydantic import BaseModel
 
 from answer_engine.concurrency import call_with_timeout, submit, wait_until
+from answer_engine.library import Library
 from answer_engine.rewrite import (
     ChatTurn,
     QueryRewriter,
@@ -46,42 +47,13 @@ log = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------------------ replies
 
-BOOK = "Principles of Public Health (Thomas D. Tuttle, 1910)"
-
-REPLIES: dict[str, str] = {
-    "prompt_injection": (
-        "Sorry, I can't help with that. I answer questions about the book "
-        f"{BOOK}, using only what the book says."
-    ),
-    "toxic": (
-        "Sorry, I can't help with that. If you have a question about health or hygiene in "
-        f"{BOOK}, I'm happy to help."
-    ),
-    "off_topic": (
-        f"I can only answer questions about {BOOK}, a book on hygiene and how to prevent "
-        "disease. You could ask, for example:\n"
-        "- What are the main ways to fight disease germs according to the book?\n"
-        "- How does the book describe the importance of pure air?"
-    ),
-    "non_english": (
-        "Sorry, I can only answer in English for now. Please ask your question in English, "
-        'for example: "What does the book say about milk?"'
-    ),
-    "chit_chat": (
-        f"Hello! I answer questions about {BOOK}, a school book on hygiene and disease "
-        "prevention. Each answer quotes the book and gives the page numbers. Try asking:\n"
-        "- How do flies spread disease according to the book?\n"
-        "- Why does the book say fresh air matters, even at night?"
-    ),
-}
+# Defaults with neutral wording. The live replies and safety note name the books that are live
+# (answer_engine.library, from the document profiles) and are passed in by the pipeline.
+REPLIES: dict[str, str] = Library().replies()
 
 TOO_LONG_REPLY = "Your message is too long for me. Please keep it under {limit:,} characters."
 
-SAFETY_NOTE = (
-    "Note: this comes from a book written in 1910. Some of its advice is out of date and may "
-    "not be safe today. For health decisions, please follow current advice from a doctor or "
-    "your public health service."
-)
+SAFETY_NOTE = Library().safety_note()
 
 SAFE_FALLBACK_ANSWER = (
     "Sorry, I couldn't put together a safe answer to that. Please try asking in a different way."
@@ -198,15 +170,18 @@ def _normalise(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
-def check_rules(message: str, max_chars: int = 1000) -> InputCheck | None:
+def check_rules(
+    message: str, max_chars: int = 1000, replies: Mapping[str, str] | None = None
+) -> InputCheck | None:
     """The rules layer on an already cleaned message: an `InputCheck` if it decides, else None."""
+    replies = replies or REPLIES
     if not message:
         return InputCheck(
             category="chit_chat",
             reason="empty message",
             source="rules",
             message=message,
-            reply=REPLIES["chit_chat"],
+            reply=replies["chit_chat"],
         )
     if len(message) > max_chars:
         return InputCheck(
@@ -224,7 +199,7 @@ def check_rules(message: str, max_chars: int = 1000) -> InputCheck | None:
                 reason=f"matched injection phrase {match.group(0)!r}",
                 source="rules",
                 message=message,
-                reply=REPLIES["prompt_injection"],
+                reply=replies["prompt_injection"],
             )
     return None
 
@@ -242,11 +217,12 @@ def check_input(
     earlier: Sequence[str] = (),
     max_chars: int = 1000,
     timeout_s: float = 2.0,
+    replies: Mapping[str, str] | None = None,
 ) -> InputCheck:
     """Run the rules, then the classifier (fails open to `ok` on timeout or error)."""
     started = time.perf_counter()
     cleaned = clean_message(message)
-    if decided := check_rules(cleaned, max_chars):
+    if decided := check_rules(cleaned, max_chars, replies):
         return _logged(decided, started)
     try:
         verdict = call_with_timeout(lambda: classifier.classify(cleaned, earlier), timeout_s)
@@ -254,16 +230,21 @@ def check_input(
         return _fail_open(cleaned, "classifier timeout", started)
     except Exception as exc:
         return _fail_open(cleaned, f"classifier error: {type(exc).__name__}", started)
-    return _from_verdict(cleaned, verdict, started)
+    return _from_verdict(cleaned, verdict, started, replies)
 
 
-def _from_verdict(message: str, verdict: InputVerdict, started: float) -> InputCheck:
+def _from_verdict(
+    message: str,
+    verdict: InputVerdict,
+    started: float,
+    replies: Mapping[str, str] | None = None,
+) -> InputCheck:
     check = InputCheck(
         category=verdict.category,
         reason=verdict.reason,
         source="classifier",
         message=message,
-        reply=REPLIES.get(verdict.category),
+        reply=(replies or REPLIES).get(verdict.category),
     )
     return _logged(check, started)
 
@@ -305,6 +286,7 @@ def understand_and_guard(
     memory: str | None = None,
     guardrails: GuardrailSettings | None = None,
     rewrite: RewriteSettings | None = None,
+    replies: Mapping[str, str] | None = None,
 ) -> GuardedQuery:
     """Steps [1] and [2] of the request pipeline: the input guardrail and the query rewrite.
 
@@ -322,7 +304,7 @@ def understand_and_guard(
     started = time.perf_counter()
     cleaned = clean_message(message)
 
-    if decided := check_rules(cleaned, guardrails.max_input_chars):
+    if decided := check_rules(cleaned, guardrails.max_input_chars, replies):
         return GuardedQuery(input=_logged(decided, started), rewrite=None, latency_ms=0)
 
     earlier = earlier_user_messages(history, rewrite.history_turns)
@@ -331,7 +313,7 @@ def understand_and_guard(
 
     try:
         verdict = wait_until(guard_future, started + guardrails.input_timeout_s)
-        check = _from_verdict(cleaned, verdict, started)
+        check = _from_verdict(cleaned, verdict, started, replies)
     except TimeoutError:
         check = _fail_open(cleaned, "classifier timeout", started)
     except Exception as exc:
@@ -443,6 +425,7 @@ def check_output(
     prompt_fragments: Sequence[str] = (),
     max_chars: int = 4000,
     timeout_s: float = 2.0,
+    safety_note: str = SAFETY_NOTE,
 ) -> OutputCheck:
     """Code checks, then the classifier. See the module docstring for the fail-safe rules."""
     started = time.perf_counter()
@@ -463,7 +446,7 @@ def check_output(
     if len(answer) > max_chars:
         return done("fallback", SAFE_FALLBACK_ANSWER, "answer too long")
 
-    with_note = f"{answer.rstrip()}\n\n{SAFETY_NOTE}"
+    with_note = f"{answer.rstrip()}\n\n{safety_note}"
     try:
         verdict = call_with_timeout(lambda: classifier.classify(question, answer), timeout_s)
     except TimeoutError:

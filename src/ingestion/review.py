@@ -16,7 +16,7 @@ __all__ = ["ReviewError", "activate", "approve", "reject"]
 
 
 def _run(settings: Settings, run_id: str) -> tuple[str, dict]:
-    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+    with connect(settings.ingestion_db, INGESTION_DDL) as conn:
         row = conn.execute(
             "SELECT status, summary FROM runs WHERE run_id = ?", (run_id,)
         ).fetchone()
@@ -26,7 +26,7 @@ def _run(settings: Settings, run_id: str) -> tuple[str, dict]:
 
 
 def _set_status(settings: Settings, run_id: str, status: str, summary: dict) -> None:
-    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+    with connect(settings.ingestion_db, INGESTION_DDL) as conn:
         conn.execute(
             "UPDATE runs SET status = ?, summary = ? WHERE run_id = ?",
             (status, json.dumps(summary), run_id),
@@ -47,7 +47,7 @@ def _point(doc_id: str, index_version: str, settings: Settings) -> Manifest:
 def activate(doc_id: str, index_version: str, settings: Settings) -> Manifest:
     """Switch `doc_id`'s live index back to a version that was approved before (rollback).
     An index that was never approved can only go live through `approve`."""
-    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+    with connect(settings.ingestion_db, INGESTION_DDL) as conn:
         approved = conn.execute(
             "SELECT 1 FROM runs WHERE doc_id = ? AND status = 'approved'"
             " AND json_extract(summary, '$.index_version') = ?",

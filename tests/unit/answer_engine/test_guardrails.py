@@ -23,11 +23,14 @@ from answer_engine.guardrails import (
     load_prompt_fragments,
     understand_and_guard,
 )
+from answer_engine.library import library_for
 from answer_engine.rewrite import ChatTurn, QueryUnderstanding
 from core.config import GuardrailSettings, RewriteSettings
 from core.prompts import Prompt
 
 # --------------------------------------------------------------------------------- fakes
+
+BOOK_LIBRARY = library_for(["principles_of_public_health"])
 
 
 class FakeClassifier:
@@ -231,21 +234,35 @@ def test_rules_still_apply_when_the_classifier_would_time_out() -> None:
 def test_each_category_maps_to_its_route_and_fixed_reply(
     category: InputCategory, route: str, must_contain: str
 ) -> None:
-    check = check_input("Some message about something", FakeClassifier(category))
+    replies = BOOK_LIBRARY.replies()
+    check = check_input("Some message about something", FakeClassifier(category), replies=replies)
 
     assert check.category == category
     assert check.route == route
     assert check.blocked
     assert check.reply is not None
-    assert check.reply == REPLIES[category]
+    assert check.reply == replies[category]
     assert must_contain in check.reply
 
 
 def test_off_topic_reply_names_the_book_and_offers_two_example_questions() -> None:
-    reply = REPLIES["off_topic"]
+    reply = BOOK_LIBRARY.replies()["off_topic"]
 
-    assert "Principles of Public Health" in reply
+    assert "Principles of Public Health (Thomas D. Tuttle, 1910)" in reply
     assert reply.count("?") >= 2
+
+
+def test_replies_and_safety_note_come_from_the_live_documents_not_the_code() -> None:
+    from answer_engine.library import Book, Library
+
+    assert "Principles of Public Health" not in " ".join(REPLIES.values())  # neutral default
+    assert "1910" in BOOK_LIBRARY.safety_note()
+    other = Library((Book("Water", "Clean Water (1925)", "a pamphlet", 1925, ("Why boil?",)),))
+    assert "Clean Water (1925), a pamphlet" in other.replies()["off_topic"]
+    assert "written in 1925" in other.safety_note()
+    two = Library((*BOOK_LIBRARY.books, *other.books))
+    assert "the books in this library" in two.replies()["chit_chat"]
+    assert "historical material" in two.safety_note()
 
 
 def test_ok_routes_to_answer() -> None:

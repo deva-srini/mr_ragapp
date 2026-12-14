@@ -92,7 +92,7 @@ def test_layout_items_keep_headings_text_and_picture_crops(ingested: tuple[Setti
 def test_run_and_metrics_are_recorded(ingested: tuple[Settings, str]) -> None:
     settings, run_id = ingested
 
-    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+    with connect(settings.ingestion_db, INGESTION_DDL) as conn:
         run = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
         stages = {
             r["stage"]

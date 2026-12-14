@@ -967,3 +967,28 @@ corrected by hand.
   duplicates, 3 self-loops — expected for code); no secrets or keys in the source.
 - **Corrections / decisions:** findings reported for the product owner to choose which to move to
   configuration; nothing changed yet.
+
+### 54. Hardcoded values moved to configuration — 2026-12-14
+
+- **Goal:** fix the nine findings of the hardcoded-values scan (entry 53).
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "go ahead and fix 1-9".
+- **AI output:**
+  1. `confidence` settings (weights 0.4/0.4/0.2, cut-offs 0.75/0.5) used by `confidence()`;
+  2. book name, description, year and example questions moved to the document profile;
+     `answer_engine/library.py` builds the fixed replies, safety note and chat banner from the
+     live documents' profiles (neutral wording with none, all names with several);
+  3. `eval/must_not.yaml` holds the outside-terms list and the allowed year;
+  4. `generation` settings (quote length 3–40, max tokens, effort, attempts) used by the
+     verifier, generator and Sonnet call;
+  5. `index_poll_seconds` setting;
+  6. rewrite defaults taken from `RewriteSettings` (2.5 s, was a stale 1.5 s);
+  7. one golden-file path (`evaluation.golden.GOLDEN_PATH`);
+  8. `Settings.app_db` / `ingestion_db` / `evaluation_db` used everywhere;
+  9. E2 records the configured embed and rerank models.
+  Spec v2.10 (own commit).
+- **Validation:** 6 new tests (each setting changes the behaviour) and a library test; guardrail
+  tests now take the book's replies from its profile; 312 tests, pyright and ruff pass. The live
+  index's profile produces the same user-facing text as before.
+- **Corrections / decisions:** graphify had written its AST cache into `src/graphify-out/`
+  (ignored, but inside the source tree); removed.

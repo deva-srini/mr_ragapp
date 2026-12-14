@@ -176,7 +176,7 @@ class IngestionPipeline:
         strategy = profile.chunking.strategy
         run_id = new_run_id()
         metrics = MetricsCollector(run_id)
-        db_path = settings.data_dir / "ingestion.db"
+        db_path = settings.ingestion_db
         with connect(db_path, INGESTION_DDL) as conn:
             conn.execute(
                 "INSERT INTO runs (run_id, doc_id, doc_version, source, status, started_at)"

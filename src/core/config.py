@@ -77,6 +77,26 @@ class RewriteSettings(BaseModel):
     history_turns: int = 4  # a turn is one user message and the reply to it
 
 
+class GenerationSettings(BaseModel):
+    """Grounded answer generation (spec §6.5)."""
+
+    max_tokens: int = 8000
+    effort: Literal["low", "medium", "high"] = "low"
+    max_attempts: int = 2  # first draft + one retry when no citation checks out
+    min_quote_words: int = 3  # shorter quotes (or quote parts) are rejected
+    max_quote_words: int = 40  # longer matched quotes are shortened to this many words + "…"
+
+
+class ConfidenceSettings(BaseModel):
+    """Interim confidence rule (spec §6.7); the values experiment E3 will calibrate."""
+
+    relevance_weight: float = 0.4  # best rerank relevance among the cited chunks
+    verified_weight: float = 0.4  # share of proposed citations that matched the book
+    first_try_weight: float = 0.2  # answered on the first attempt
+    high_at: float = 0.75  # score >= this is "high"
+    medium_at: float = 0.5  # score >= this is "medium", below is "low"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_nested_delimiter="__", extra="ignore")
 
@@ -89,10 +109,26 @@ class Settings(BaseSettings):
     limits: LimitSettings = LimitSettings()
     guardrails: GuardrailSettings = GuardrailSettings()
     rewrite: RewriteSettings = RewriteSettings()
+    generation: GenerationSettings = GenerationSettings()
+    confidence: ConfidenceSettings = ConfidenceSettings()
+    index_poll_seconds: float = 60.0  # how often the API checks the live-index pointers
 
     anthropic_api_key: SecretStr | None = None
     cohere_api_key: SecretStr | None = None
     admin_token: SecretStr | None = None
+
+    # SQLite files, one per component (spec D-6), all under data_dir.
+    @property
+    def app_db(self) -> Path:
+        return self.data_dir / "app.db"
+
+    @property
+    def ingestion_db(self) -> Path:
+        return self.data_dir / "ingestion.db"
+
+    @property
+    def evaluation_db(self) -> Path:
+        return self.data_dir / "evaluation.db"
 
     @classmethod
     def settings_customise_sources(

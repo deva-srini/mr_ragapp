@@ -646,7 +646,7 @@ def run_golden(
     live.cost.add("cohere", answered * settings.limits.cohere_usd_per_request)
     run.cost_usd = round(live.cost.usd, 4)
     run.index_version = live.index_version
-    save_run(run, settings.data_dir / "evaluation.db")
+    save_run(run, settings.evaluation_db)
     report = write_report(run, report_dir)
     record_experiment(run, {**live.config, "thresholds": thresholds.model_dump()}, experiments_dir)
     return run, report

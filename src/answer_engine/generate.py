@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from answer_engine.retrieve import RetrievedChunk
 from answer_engine.streaming import AnswerTextExtractor, StreamSink
+from core.config import GenerationSettings
 from core.llm import FALLBACK_BETA
 from core.models import Chunk
 from core.prompts import Prompt
@@ -34,8 +35,9 @@ log = logging.getLogger(__name__)
 ANSWER_PROMPT = "answer.v1"
 FALLBACK_ANSWER = "I couldn't find a well-supported answer in the book."
 NOTHING_FOUND_ANSWER = "I couldn't find anything about this in the book."
-MIN_QUOTE_WORDS = 3
-MAX_QUOTE_WORDS = 40
+# Defaults; the live values come from `generation` in the settings (config/default.yaml).
+MIN_QUOTE_WORDS = GenerationSettings().min_quote_words
+MAX_QUOTE_WORDS = GenerationSettings().max_quote_words
 
 
 class Citation(BaseModel):
@@ -133,10 +135,10 @@ def _contains(text: str, parts: list[list[str]]) -> bool:
     return True
 
 
-def quote_in(quote: str, texts: Sequence[str]) -> bool:
+def quote_in(quote: str, texts: Sequence[str], min_words: int = MIN_QUOTE_WORDS) -> bool:
     """Whether `quote` is copied from one of `texts` (see the module docstring)."""
     parts = _quote_parts(quote)
-    if not parts or any(len(p) < MIN_QUOTE_WORDS for p in parts):
+    if not parts or any(len(p) < min_words for p in parts):
         return False
     return any(_contains(text, parts) for text in texts)
 
@@ -160,13 +162,16 @@ class RejectedCitation:
 
 
 def verify_citations(
-    answer: GeneratedAnswer, chunks: Sequence[RetrievedChunk]
+    answer: GeneratedAnswer,
+    chunks: Sequence[RetrievedChunk],
+    min_words: int = MIN_QUOTE_WORDS,
+    max_words: int = MAX_QUOTE_WORDS,
 ) -> tuple[list[VerifiedCitation], list[RejectedCitation]]:
     by_id = {r.chunk.chunk_id: r for r in chunks}
     verified: list[VerifiedCitation] = []
     rejected: list[RejectedCitation] = []
     for citation in answer.citations:
-        reason = _check(citation, by_id)
+        reason = _check(citation, by_id, min_words)
         if reason:
             rejected.append(RejectedCitation(citation, reason))
             continue
@@ -175,7 +180,7 @@ def verify_citations(
         verified.append(
             VerifiedCitation(
                 chunk_id=citation.chunk_id,
-                quote=_shorten(citation.quote),
+                quote=_shorten(citation.quote, max_words),
                 page=page,
                 printed_page=_printed_page(found.chunk, page),
                 relevance=found.score,
@@ -184,28 +189,30 @@ def verify_citations(
     return verified, rejected
 
 
-def _check(citation: Citation, by_id: dict[str, RetrievedChunk]) -> str | None:
+def _check(
+    citation: Citation, by_id: dict[str, RetrievedChunk], min_words: int = MIN_QUOTE_WORDS
+) -> str | None:
     """Why the citation is rejected, or None if it holds."""
     found = by_id.get(citation.chunk_id)
     if found is None:
         return f"chunk id {citation.chunk_id} is not one of the excerpts"
-    if quote_in(citation.quote, found.chunk.quotable_texts()):
+    if quote_in(citation.quote, found.chunk.quotable_texts(), min_words):
         return None
-    if quote_in(citation.quote, found.chunk.figure_descriptions):
+    if quote_in(citation.quote, found.chunk.figure_descriptions, min_words):
         return "the quote comes from a figure description, which is not the book's words"
     return (
         f"the quote is not word for word in the book's words of {citation.chunk_id} "
-        f"(at least {MIN_QUOTE_WORDS} words, copied exactly)"
+        f"(at least {min_words} words, copied exactly)"
     )
 
 
-def _shorten(quote: str) -> str:
-    """A matched quote over `MAX_QUOTE_WORDS` keeps its first words and ends in "…": still word
-    for word, and the evidence is kept rather than dropped for its length."""
+def _shorten(quote: str, max_words: int = MAX_QUOTE_WORDS) -> str:
+    """A matched quote over `max_words` keeps its first words and ends in "…": still word for
+    word, and the evidence is kept rather than dropped for its length."""
     words = quote.split()
-    if len(words) <= MAX_QUOTE_WORDS:
+    if len(words) <= max_words:
         return quote.strip()
-    return " ".join(words[:MAX_QUOTE_WORDS]).rstrip(",;:") + " …"
+    return " ".join(words[:max_words]).rstrip(",;:") + " …"
 
 
 def _page_of(quote: str, chunk: Chunk) -> int:
@@ -269,9 +276,10 @@ class AnswerGenerator:
     """Generate → verify; if an answerable draft keeps no citation, retry once with the failures
     spelled out, then give the fallback answer."""
 
-    def __init__(self, model: AnswerModel, max_attempts: int = 2) -> None:
+    def __init__(self, model: AnswerModel, settings: GenerationSettings | None = None) -> None:
         self.model = model
-        self.max_attempts = max_attempts
+        self.settings = settings or GenerationSettings()
+        self.max_attempts = self.settings.max_attempts
 
     def generate(
         self, question: str, chunks: Sequence[RetrievedChunk], sink: StreamSink | None = None
@@ -292,7 +300,9 @@ class AnswerGenerator:
             if not draft.answerable:
                 answer = draft.model_copy(update={"citations": []})
                 return GenerationResult(answer, [], "not_covered", attempt, rejected=rejected)
-            verified, failed = verify_citations(draft, chunks)
+            verified, failed = verify_citations(
+                draft, chunks, self.settings.min_quote_words, self.settings.max_quote_words
+            )
             rejected.extend(failed)
             if verified:
                 kept = [Citation(chunk_id=c.chunk_id, quote=c.quote) for c in verified]

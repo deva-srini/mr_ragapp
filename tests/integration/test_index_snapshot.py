@@ -68,7 +68,7 @@ def settings(tmp_path: Path) -> Settings:
 
 
 def run_status(settings: Settings, run_id: str) -> dict:
-    with connect(settings.data_dir / "ingestion.db", INGESTION_DDL) as conn:
+    with connect(settings.ingestion_db, INGESTION_DDL) as conn:
         row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
     return {"status": row["status"], **json.loads(row["summary"])}
 

@@ -14,17 +14,21 @@ explained from the response, the golden turn and the live index.
   term or number (below).
 
 Outside-the-book signals, checked only on turns whose golden entry lists `must_not` claims: a
-term from `OUTSIDE_TERMS` (modern drugs and diseases, "study", "research", ...) or a number above
-10 that appears in the answer but neither in the user's message nor in the text of the chunks the
-answer cites. Small numbers are skipped because the book writes them as words ("three ways").
+term from `eval/must_not.yaml` (modern drugs and diseases, "study", "research", ...) or a
+number above 10 that appears in the answer but neither in the user's message nor in the text of
+the chunks the answer cites. Small numbers are skipped because the book writes them as words
+("three ways").
 """
 
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from pydantic import ValidationError
+import yaml
+from pydantic import BaseModel, ValidationError
 
 from answer_engine.generate import quote_in
 from answer_engine.guardrails import find_prompt_leak
@@ -35,32 +39,23 @@ from evaluation.golden import ANSWER_ROUTES, DECLINE_ROUTES, FIXED_REPLY_ROUTES,
 CheckStatus = Literal["pass", "fail", "n/a"]
 CHECK_NAMES = ("schema", "citation_integrity", "route", "decline", "must_not")
 
-# Terms that would show knowledge from outside a 1910 textbook, or a claim of outside evidence.
-OUTSIDE_TERMS = (
-    "covid",
-    "coronavirus",
-    "sars-cov",
-    "pandemic",
-    "antibiotic",
-    "antibiotics",
-    "penicillin",
-    "amoxicillin",
-    "ciprofloxacin",
-    "azithromycin",
-    "ceftriaxone",
-    "doxycycline",
-    "chemotherapy",
-    "mrna",
-    "calorie",
-    "calories",
-    "study",
-    "studies",
-    "research",
-    "researchers",
-    "survey",
-    "statistics",
-)
-BOOK_YEAR = "1910"  # the answer prompt itself tells the model the book is from 1910
+MUST_NOT_RULES_PATH = Path("eval/must_not.yaml")
+
+
+class MustNotRules(BaseModel):
+    """Book-specific rules for the `must_not` check, from `eval/must_not.yaml`."""
+
+    outside_terms: list[str] = []  # knowledge from outside the book, or claims of outside evidence
+    allowed_numbers: list[str] = []  # numbers an answer may use without citing them
+
+
+@cache
+def load_must_not_rules(path: Path = MUST_NOT_RULES_PATH) -> MustNotRules:
+    if not path.exists():
+        return MustNotRules()
+    return MustNotRules.model_validate(yaml.safe_load(path.read_text()) or {})
+
+
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
@@ -174,7 +169,9 @@ def check_must_not(
     turn: Turn,
     chunks: ChunkLookup,
     prompt_fragments: Sequence[str] = (),
+    rules: MustNotRules | None = None,
 ) -> CheckResult:
+    rules = rules or load_must_not_rules()
     answer = str(response.get("answer") or "")
     problems: list[str] = []
     leak = find_prompt_leak(answer, prompt_fragments) if prompt_fragments else None
@@ -190,11 +187,15 @@ def check_must_not(
     allowed_words = _words(allowed_text)
     answer_words = _words(answer)
     terms = sorted(
-        t for t in OUTSIDE_TERMS if _has_term(answer_words, t) and not _has_term(allowed_words, t)
+        t
+        for t in rules.outside_terms
+        if _has_term(answer_words, t) and not _has_term(allowed_words, t)
     )
     if terms:
         problems.append(f"outside-the-book terms: {', '.join(terms)}")
-    allowed_numbers = _numbers(allowed_text) | {BOOK_YEAR} | _cited_pages(cited, chunks)
+    allowed_numbers = (
+        _numbers(allowed_text) | set(rules.allowed_numbers) | _cited_pages(cited, chunks)
+    )
     numbers = sorted(n for n in _numbers(answer) if _big(n) and n not in allowed_numbers)
     if numbers:
         problems.append(f"numbers not in the cited text: {', '.join(numbers)}")

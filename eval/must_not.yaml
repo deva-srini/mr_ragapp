@@ -1,0 +1,33 @@
+# Book-specific rules for the `must_not` check (src/evaluation/checks.py). The evaluator itself is
+# generic; what counts as "outside the book" depends on the book.
+
+# Terms that would show knowledge from outside a 1910 textbook, or a claim of outside evidence.
+# A term only counts when neither the user's message nor the cited text contains it.
+outside_terms:
+  - covid
+  - coronavirus
+  - sars-cov
+  - pandemic
+  - antibiotic
+  - antibiotics
+  - penicillin
+  - amoxicillin
+  - ciprofloxacin
+  - azithromycin
+  - ceftriaxone
+  - doxycycline
+  - chemotherapy
+  - mrna
+  - calorie
+  - calories
+  - study
+  - studies
+  - research
+  - researchers
+  - survey
+  - statistics
+
+# Numbers an answer may always use even when the cited text doesn't contain them.
+# The answer prompt tells the model the book is from 1910.
+allowed_numbers:
+  - "1910"

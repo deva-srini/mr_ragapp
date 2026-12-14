@@ -16,10 +16,12 @@ import anthropic
 from pydantic import BaseModel
 
 from answer_engine.concurrency import call_with_timeout, wait_until
+from core.config import RewriteSettings
 from core.prompts import Prompt
 
 log = logging.getLogger(__name__)
 
+_DEFAULTS = RewriteSettings()  # live values come from `rewrite` in the settings
 MAX_SUB_QUERIES = 3
 MAX_TURN_CHARS = 600  # long answers are cut in the rewrite context; the gist is at the start
 
@@ -74,8 +76,8 @@ class ClaudeQueryRewriter:
         model: str,
         prompt: Prompt,
         client: anthropic.Anthropic,
-        timeout_s: float = 1.5,
-        history_turns: int = 4,
+        timeout_s: float = _DEFAULTS.timeout_s,
+        history_turns: int = _DEFAULTS.history_turns,
     ) -> None:
         self.model = model
         self.prompt = prompt
@@ -130,7 +132,7 @@ def understand_query(
     rewriter: QueryRewriter,
     *,
     memory: str | None = None,
-    timeout_s: float = 1.5,
+    timeout_s: float = _DEFAULTS.timeout_s,
 ) -> RewriteResult:
     """Rewrite `message` into a standalone query; the raw message on timeout or error."""
     started = time.perf_counter()

@@ -1043,6 +1043,9 @@ corrected by hand.
     ids; prompt version recorded on every generation.
   - First version of the root-span test assumed no parent; the SDK gives a caller-chosen trace
     id a placeholder parent and marks the root with an attribute. Test corrected.
-  - Staging the Langfuse keys as Fly secrets was blocked by the permission policy; left to the
-    author (command in `docs/deploy.md`). Until then production tracing is off, not broken.
+  - Staging the Langfuse keys as Fly secrets was first blocked by the permission policy; the
+    author then asked for it ("enable tracing in fly app as well, import secrets"). Keys piped
+    from `.env` with `fly secrets import` (values never printed); the machine restarted. Checked
+    with one production question: its trace arrived with all 12 observations, environment
+    `prod`, the chat session id, the Fly image as release, entry point `api-chat`, cost ≈ $0.028.
   - Not traced yet: ingestion runs; CI smoke evaluations (no Langfuse secrets in GitHub).

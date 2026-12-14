@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.12
+Version: 2.13
 Last updated: 2026-12-14
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -868,6 +868,7 @@ Code depends only on the `ObjectStore` interface (`local` | `tigris`), so a swit
 - **SQLite [D-6]:** `app.db` on the API volume; `ingestion.db` / `evaluation.db` are downloaded from Tigris at job start and uploaded at the end, protected by a lock object with TTL (jobs are single-writer).
 - **Secrets** (Fly secrets in prod, `.env` locally, `.env.example` committed): `ANTHROPIC_API_KEY`, `COHERE_API_KEY`, `OPENAI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `BUCKET_NAME`, `ADMIN_TOKEN`, `TIGRIS_WEBHOOK_TOKEN`, `FLY_API_TOKEN` (deploy token scoped to `ragapp-jobs`).
 - **CI (GitHub Actions):** PR → ruff, pyright, pytest; merge to `main` → smoke eval (P0) → `fly deploy`. The full eval gate joins the merge pipeline in P1.
+- **Smoke-eval gate is configurable** (repository variable `SMOKE_EVAL_BLOCKING`). `true`: a failed gate (exit 1) or an unavailable model API (exit 3) stops the run before the deploy. `false` or unset (current setting, product owner's decision 2026-12-14): both are reported as a warning and the deploy goes ahead. In both modes the report is published on the run's summary page and kept as an artifact, and any other eval error stops the run. Reason: single-turn wording variations (e.g. a correct decline naming "antibiotics", flagged by the `must_not` term list) blocked deploys that changed nothing in answering; the gate returns once the check no longer fails correct declines.
 
 ---
 
@@ -1155,3 +1156,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.10 | 2026-12-14 | Hardcoded values moved to configuration: book names and descriptions in fixed replies and the safety note come from the document profiles; confidence weights and cut-offs (`confidence`), answer limits (`generation`: quote length 3–40 words, max tokens, effort, attempts), index polling interval and the `must_not` book rules (`eval/must_not.yaml`) are configuration (§6.2, §6.5, §6.7) |
 | 2.11 | 2026-12-14 | Langfuse tracing built (§10): one trace per answer keyed by the response `trace_id`, chat sessions, named step observations, generations with model, usage and prompt version, confidence and golden-eval scores, `evaluation` environment, masking, Anthropic SDK duplicate spans filtered; CR12 and S-EVAL-3 updated |
 | 2.12 | 2026-12-14 | Solution overview served at `/overview` with its linked project files, and linked from the chat UI header, so the design can be read without the repository (§7); "Last updated" corrected (missed in 2.10 and 2.11) |
+| 2.13 | 2026-12-14 | Smoke-eval gate made configurable (`SMOKE_EVAL_BLOCKING`, default report-only): a failing smoke eval is published as a report and no longer stops the deploy unless the variable is `true` (§11) |

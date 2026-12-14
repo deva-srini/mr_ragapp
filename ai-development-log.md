@@ -1200,3 +1200,6 @@ corrected by hand.
 - **Corrections / decisions:** one item added: the open C20 issue (correct declines failing
   `must_not`), which belongs on the list since it is why the smoke gate is report-only. Two items
   split: live evaluation and tracing ingestion runs. Not pushed.
+  - Follow-up from the human developer: the tags `next` / `later` renamed to `planned` /
+    `deferred` (column "When" → "Status"), matching where the items come from: planned next
+    steps from the logs, and items deferred in spec §18.

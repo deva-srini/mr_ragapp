@@ -992,3 +992,18 @@ corrected by hand.
   index's profile produces the same user-facing text as before.
 - **Corrections / decisions:** graphify had written its AST cache into `src/graphify-out/`
   (ignored, but inside the source tree); removed.
+
+### 55. One-line "API unavailable" from the evaluation — 2026-12-14
+
+- **Goal:** a CI smoke run that fails because the model API refused or couldn't be reached
+  should say so in one line, not as a stack trace that looks like an answer-quality failure.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "yup make it simple one line 'API unavailable...'".
+- **AI output:** `ragapp eval golden` walks the exception chain; an Anthropic status or
+  connection error or a Cohere API error prints one line, e.g. "API unavailable: Anthropic
+  returned 400: Your credit balance is too low… Check the account's credit balance and API key.",
+  and exits with code 3 (1 = gate failed, 2 = bad suite). Also fixed: the "results are
+  provisional" warning now accepts the `reviewed` golden status.
+- **Validation:** test written first (exit 3, exactly one output line); 278 unit tests pass.
+- **Corrections / decisions:** found because a second Anthropic credit exhaustion blocked the
+  automatic deploy of the configuration refactor (the gate worked: nothing was deployed).

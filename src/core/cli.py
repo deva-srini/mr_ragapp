@@ -279,19 +279,50 @@ def eval_golden(
             experiments_dir=experiments_dir,
             on_turns=progress,
         )
-    except (ValueError, RuntimeError) as error:
-        console.print(f"[red]{error}[/red]")
-        raise typer.Exit(2) from error
+    except Exception as error:
+        if message := _api_unavailable(error):
+            console.print(message, markup=False, highlight=False, soft_wrap=True)
+            raise typer.Exit(3) from None
+        if isinstance(error, (ValueError, RuntimeError)):
+            console.print(f"[red]{error}[/red]")
+            raise typer.Exit(2) from error
+        raise
     console.print(summary_table(run))
     for failure in run.gate.failures:
         console.print(f"[red]- {failure}[/red]")
-    if run.golden_status != "verified":
+    if run.golden_status not in ("verified", "reviewed"):
         console.print(
             f"[yellow]Golden set status is '{run.golden_status}': results are provisional "
             "until the author has checked the turns.[/yellow]"
         )
     console.print(f"Report: {report} · {run.duration_s:.0f} s · estimated cost ${run.cost_usd:.2f}")
     raise typer.Exit(0 if run.gate.passed else 1)
+
+
+def _api_unavailable(error: BaseException) -> str | None:
+    """One line for a model API that refused the request or couldn't be reached (credit, key,
+    network), so it isn't mistaken for an answer-quality failure. None for anything else."""
+    import anthropic
+    from cohere.core.api_error import ApiError as CohereError
+
+    seen: BaseException | None = error
+    while seen is not None:
+        if isinstance(seen, anthropic.APIStatusError):
+            body = seen.body if isinstance(seen.body, dict) else {}
+            detail = (body.get("error") or {}).get("message") or str(seen)
+            return (
+                f"API unavailable: Anthropic returned {seen.status_code}: {detail} "
+                "Check the account's credit balance and API key."
+            )
+        if isinstance(seen, anthropic.APIConnectionError):
+            return "API unavailable: can't reach Anthropic. Check the network and try again."
+        if isinstance(seen, CohereError):
+            return (
+                f"API unavailable: Cohere returned {seen.status_code}. "
+                "Check the account and API key."
+            )
+        seen = seen.__cause__ or seen.__context__
+    return None
 
 
 @config_app.command("show")

@@ -140,3 +140,34 @@ def test_chat_new_starts_a_fresh_conversation(monkeypatch) -> None:
     runner.invoke(app, ["chat"], input="First?\n/new\nSecond?\n")  # ends at end of input
 
     assert pipeline.histories == [[], []]
+
+
+# ---- eval golden: model API unavailable ----
+
+
+def test_eval_prints_one_line_when_the_model_api_is_unavailable(monkeypatch) -> None:
+    import anthropic
+    import httpx
+
+    import evaluation.flow as flow
+
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx.Response(400, request=request)
+    error = anthropic.BadRequestError(
+        "400",
+        response=response,  # type: ignore[arg-type]
+        body={"error": {"message": "Your credit balance is too low to access the Anthropic API."}},
+    )
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("smoke run failed") from error
+
+    monkeypatch.setattr(flow, "run_golden", broken)
+    result = runner.invoke(app, ["eval", "golden"], env={"COLUMNS": "200"})
+
+    assert result.exit_code == 3
+    lines = [line for line in result.output.splitlines() if line.strip()]
+    assert lines == [
+        "API unavailable: Anthropic returned 400: Your credit balance is too low to access the "
+        "Anthropic API. Check the account's credit balance and API key."
+    ]

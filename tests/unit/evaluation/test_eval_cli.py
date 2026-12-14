@@ -55,7 +55,7 @@ def test_passing_suite_exits_zero_and_writes_outputs(live, tmp_path) -> None:
 
     assert result.exit_code == 0, result.output
     assert "PASS" in result.output
-    assert "provisional" in result.output
+    assert "provisional" not in result.output  # the golden set is reviewed
     assert (tmp_path / "data" / "evaluation.db").exists()
     assert len(list((tmp_path / "reports").glob("smoke-*.md"))) == 1
     assert (tmp_path / "experiments" / "experiments.db").exists()

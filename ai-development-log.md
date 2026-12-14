@@ -1283,3 +1283,4 @@ corrected by hand.
   Other ignored folders reported to the human developer rather than added: `tasks/` (plan and
   task list), `misc/` (the source requirements document, removed from git earlier on purpose),
   `graphify-out/` (code graph), `.claude/` (local settings).
+  - Human developer's decision: `tasks/` and `graphify-out/` stay out of the repository.

@@ -210,8 +210,7 @@ def chat(
         None, help="Chat with this published version (e.g. a staged one) instead of the live."
     ),
 ) -> None:
-    """Interactive chat in the terminal. Follow-up questions keep the conversation (the last
-    exchanges are used to rewrite them), like the chat UI and `POST /api/v1/chat`."""
+    """Interactive chat in the terminal; follow-up questions keep the conversation."""
     import time
     import uuid
 
@@ -270,8 +269,10 @@ def eval_golden(
         Path("experiments"), help="Folder of experiments.db, where the run is also recorded."
     ),
 ) -> None:
-    """Replay golden conversations through the answer pipeline and apply the gate in
-    eval/thresholds.yaml. Exits non-zero when the gate fails."""
+    """Replay golden conversations through the answer pipeline and apply the gate.
+
+    Thresholds come from eval/thresholds.yaml. Exit codes: 0 pass, 1 gate failed, 2 bad
+    arguments, 3 model API unavailable."""
     from evaluation.flow import CHECKED_GOLDEN_STATUSES, run_golden, summary_table
 
     def progress(turns: list) -> None:
@@ -354,12 +355,28 @@ def ingest_run(
 
     run_id = ingest_flow_for(doc_id)(source, force_ocr=force_ocr, review=review)
     if review:
+        cleaned = _latest_document_md(doc_id)
         console.print(
-            f"Run [bold]{run_id}[/bold] is waiting for review. "
-            f"Check it, then: ragapp ingest approve {run_id}  (or reject)"
+            f"Run [bold]{run_id}[/bold] is waiting for review. Check the run summary above"
+            + (f" and the cleaned book in {cleaned}" if cleaned else "")
+            + f", then: ragapp ingest approve {run_id}  (or: ragapp ingest reject {run_id}"
+            ' --reason "...")',
+            highlight=False,
         )
     else:
         console.print(f"Run [bold]{run_id}[/bold] finished and was activated.")
+
+
+def _latest_document_md(doc_id: str) -> Path | None:
+    """The newest cleaned book for review (local storage only; None on Tigris)."""
+    settings = load_settings()
+    if settings.storage_backend != "local":
+        return None
+    found = sorted(
+        (settings.data_dir / "bucket" / "parsed" / doc_id).glob("*/document.md"),
+        key=lambda p: p.stat().st_mtime,
+    )
+    return found[-1] if found else None
 
 
 @ingest_app.command("docs")

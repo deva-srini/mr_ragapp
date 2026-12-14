@@ -1205,3 +1205,29 @@ corrected by hand.
     steps from the logs, and items deferred in spec §18.
   - Second follow-up: the human developer meant delivery-plan terms ("next sprint vs phase");
     tags renamed to `Next sprint` / `Phase 2`, column "Timing".
+
+### 63. Fresh setup from GitHub, as a new user would — 2026-12-14
+
+- **Goal:** check that someone new can set up and run the project from the README alone.
+- **Tools / models:** Claude Code (Opus 5.5); real Claude and Cohere calls.
+- **Key prompts:** "do a fresh setup of code in local, may be in separate folder and run it
+  like how something new would run and test locally".
+- **What was done:** a fresh `gh repo clone` (commit `0ed7fa8`) in a scratch folder, then the
+  README's steps in order: `uv sync --all-extras`; `.env` from `.env.example` with only the
+  Anthropic and Cohere keys (no Langfuse, local storage); `pytest` (326 passed); `ragapp ask`
+  before indexing (clear "No live index" message, exit 1); `ragapp ingest run` (5 m 47 s:
+  123 pages, 80 figures, 594 searched chunks, 56 parents — the same counts as the production
+  index); `ingest approve`; `ask` (high, 0.81); `ask --acceptance` (AQ1–AQ3 high: 0.95, 0.85,
+  0.76); a two-turn `chat` (the follow-up "And how can we stop them?" answered, 0.91 / 0.92);
+  `serve` with `/healthz`, `/readyz`, the UI with its overview link, a streamed chat, `/overview`,
+  a page image and `/docs` all working.
+- **Findings fixed:**
+  - After ingestion the CLI said "Check it" without saying what; it now names the cleaned book
+    to review (`data/bucket/parsed/<doc_id>/<doc_version>/document.md`) and the reject command.
+    The README's run steps say what to check before approving and give the run time (~6 min).
+  - `ragapp --help` broke the `chat` and `eval golden` descriptions mid-sentence (Typer keeps
+    docstring line breaks); both now have a one-line summary, and `eval golden` documents its
+    exit codes.
+- **Validation:** CLI and evaluation tests; full suite 326 passed; pyright, ruff.
+- **Not covered:** a machine without uv's package cache (install took seconds here; on a new
+  machine PyTorch and Docling download first). Committed locally, not pushed.

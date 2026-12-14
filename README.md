@@ -132,13 +132,18 @@ Cohere in `.env` (see `.env.example`).
 
 ```bash
 uv sync --all-extras                                    # `ingest` extra: Docling, PyTorch (CPU)
-uv run ragapp ingest run principles_of_public_health    # OCR → index; waits for review
+uv run ragapp ingest run principles_of_public_health    # OCR → index (~6 min); waits for review
 uv run ragapp ingest approve <run_id>                   # make it the live index
 uv run ragapp ask "How does the book describe the importance of pure air?"   # one question
 uv run ragapp ask --acceptance                          # AQ1–AQ3
 uv run ragapp chat                                      # interactive, with follow-up questions
 uv run ragapp serve                                     # chat UI at http://127.0.0.1:8000
 ```
+
+Before approving, review the run summary the command prints (pages, chapters, figures, chunks)
+and the cleaned book it names, `data/bucket/parsed/<doc_id>/<doc_version>/document.md`: headings,
+side-notes and page markers should read like the book. `ragapp ingest runs` lists runs and
+`ragapp ingest reject <run_id> --reason "..."` discards one.
 
 `ragapp chat` keeps the conversation: each follow-up ("What if it gets cold?") is rewritten into a
 standalone question from the last exchanges before searching, just like the chat UI. The answer

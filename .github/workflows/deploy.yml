@@ -1,12 +1,18 @@
 # Release pipeline for Fly.io, in three gated steps:
 #   1. checks — the CI jobs (lint, types, tests, image build and start-up);
 #   2. smoke eval — the smoke suite of the golden set against the live index in the bucket,
-#      with real Claude and Cohere calls; it exits non-zero when the suite fails;
+#      with real Claude and Cohere calls; its report is published on the run's summary page;
 #   3. deploy — `flyctl deploy`, then wait for /readyz on the public URL.
-# Each step runs only if the one before it passed, so a failing smoke eval blocks the deploy.
+# Failing checks always stop the run. Whether a failing smoke eval stops it is set by the
+# repository variable SMOKE_EVAL_BLOCKING (Settings → Secrets and variables → Actions →
+# Variables, or `gh variable set SMOKE_EVAL_BLOCKING --body true`):
+#   false or unset — report only: a failed gate (or an unavailable model API) is a warning and
+#                    the deploy goes ahead;
+#   true           — the deploy is blocked until the smoke eval passes.
+# Any other eval error (a crash, an unknown suite) stops the run either way.
 #
 # Deploys are automatic: a push to main that changes code, config, prompts or the UI runs all
-# three steps, and production is updated when the checks and the smoke eval pass. Pushes that only
+# three steps. Pushes that only
 # touch documentation skip the pipeline. "Run workflow" in the Actions tab runs it on demand.
 # Required repository secrets are listed in docs/deploy.md.
 name: Deploy
@@ -63,8 +69,36 @@ jobs:
       - name: Install dependencies
         run: uv sync --no-dev
 
+      # Exit codes of `ragapp eval golden`: 0 pass, 1 gate failed, 3 model API unavailable,
+      # anything else an error in the eval itself.
       - name: Run the smoke suite
-        run: uv run ragapp eval golden --suite smoke
+        env:
+          BLOCKING: ${{ vars.SMOKE_EVAL_BLOCKING || 'false' }}
+        run: |
+          set +e
+          uv run ragapp eval golden --suite smoke
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then exit 0; fi
+          if [ "$BLOCKING" != "true" ] && { [ "$code" -eq 1 ] || [ "$code" -eq 3 ]; }; then
+            echo "::warning title=Smoke eval failed (not blocking)::exit code $code; see the report on the run summary. Set SMOKE_EVAL_BLOCKING=true to block deploys on it."
+            exit 0
+          fi
+          exit "$code"
+
+      - name: Publish the eval report
+        if: always()
+        env:
+          BLOCKING: ${{ vars.SMOKE_EVAL_BLOCKING || 'false' }}
+        run: |
+          {
+            echo "## Smoke evaluation"
+            echo
+            echo "Blocking: \`$BLOCKING\` (repository variable SMOKE_EVAL_BLOCKING)"
+            echo
+            report=$(ls -t reports/eval/*.md 2>/dev/null | head -1)
+            if [ -n "$report" ]; then cat "$report"; else echo "No report was written."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the eval report
         if: always()

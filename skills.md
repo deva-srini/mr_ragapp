@@ -1081,3 +1081,28 @@ corrected by hand.
     caused by this change; re-running the failed jobs passed and deployed. Live check:
     `/overview` 200, a linked spec page 200, `/overview/files/.env` 404, header link present.
     Whether declines may name the modern term was raised with the author.
+
+### 58. Smoke-eval gate made configurable — 2026-12-14
+
+- **Goal:** stop a failing smoke eval from blocking deploys for now, keep it as a published
+  report, and make the behaviour configurable.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "for now can you switch off the hard stop if smoke eval fails. Publish it as
+  a report but dont stop the CI process incase of smoke eval fail. Keep this configurable".
+- **AI output:** `deploy.yml`: the smoke step reads the repository variable
+  `SMOKE_EVAL_BLOCKING` (default `false`); with it off, exit 1 (gate failed) and exit 3 (model
+  API unavailable) become a warning and the deploy proceeds; other exit codes (eval errors) still
+  stop the run; with it on, the old hard stop. New step publishes the Markdown report to the
+  run's summary page in every case (artifact kept as before). Variable set to `false` with
+  `gh variable set` so it shows in the repository settings. Spec v2.13 (§11), `docs/deploy.md`,
+  README, solution overview (text, gates table, CI/CD and release diagrams), experiment log C20.
+- **Validation:** the step's script run locally for exit codes 0–3 with both settings (8 cases,
+  all as designed); zizmor finds no new workflow issue (14 before and after); YAML parses; the
+  diagram label was shortened to fit its 210 px box.
+- **Corrections / decisions:**
+  - Configuration lives in a repository variable rather than in `eval/thresholds.yaml`, so it can
+    be switched without a commit and local `ragapp eval golden` keeps failing loudly on a missed
+    gate (decided by Claude, consistent with "keep this configurable").
+  - "Model API unavailable" is treated like a failed gate (warning when non-blocking); an error in
+    the eval itself still stops the run, so a broken eval can't be mistaken for a pass.
+  - Author's decision; the C13.1 decline wording issue that triggered it is still open.

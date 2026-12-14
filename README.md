@@ -167,8 +167,9 @@ observation per step (guardrails, rewrite, retrieval, each answer attempt, citat
 token cost per model call; evaluation runs go to a separate `evaluation` environment with their
 scores attached. Without the keys tracing is off. Details: spec §10.
 
-Deployment (Fly.io app + Tigris bucket; GitHub Actions deploys automatically once the checks and the
-smoke evaluation pass): [`docs/deploy.md`](docs/deploy.md).
+Deployment (Fly.io app + Tigris bucket; GitHub Actions deploys automatically once the checks pass,
+with the smoke evaluation's report published on each run and blocking only when the repository
+variable `SMOKE_EVAL_BLOCKING` is `true`): [`docs/deploy.md`](docs/deploy.md).
 
 ## Assumptions
 

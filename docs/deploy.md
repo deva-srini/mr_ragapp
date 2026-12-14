@@ -99,7 +99,16 @@ of CUDA libraries; macOS keeps the regular wheels.
 3. **deploy**: `flyctl deploy . --config deploy/fly.api.toml --dockerfile Dockerfile
    --remote-only`, then polls `https://ragapp-api.fly.dev/readyz` for up to 3 minutes.
 
-Each step runs only if the one before it passed, so a failing smoke eval blocks the deploy.
+Failing checks always stop the run. A failing smoke eval stops it only when the repository
+variable `SMOKE_EVAL_BLOCKING` is `true`; while it is `false` or unset (the current setting), a
+failed gate is a warning, the report is published on the run's summary page and the deploy goes
+ahead. Errors in the eval itself (a crash, an unknown suite) stop the run either way.
+
+```bash
+gh variable set SMOKE_EVAL_BLOCKING --body true    # block deploys on a failing smoke eval
+gh variable set SMOKE_EVAL_BLOCKING --body false   # report only
+```
+
 Deploys never run concurrently; a newer push waits for the running one. The smoke eval spends
 real API credit on every push to `main`.
 
@@ -116,8 +125,8 @@ real API credit on every push to `main`.
 | `FLY_API_TOKEN` | deploy | a deploy token limited to `ragapp-api`: `fly tokens create deploy -a ragapp-api` |
 
 Deploys are automatic: a push to `main` runs the checks, then the smoke evaluation, then the
-deploy, and each step runs only if the one before it passed, so a failing smoke eval blocks the
-deploy. Pushes that change only documentation (`docs/`, `skills/`, Markdown files) skip the
+deploy. Failing checks stop the run; a failing smoke eval stops it only when
+`SMOKE_EVAL_BLOCKING` is `true` (see above), otherwise it is reported. Pushes that change only documentation (`docs/`, `skills/`, Markdown files) skip the
 pipeline. **Run workflow** in the Actions tab runs it on demand, e.g. to redeploy.
 
 ## First deployment

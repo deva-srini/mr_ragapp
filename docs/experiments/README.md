@@ -28,6 +28,7 @@ paired bootstrap) is in spec §9.2.
 | C17 | 2026-12-14 | Does the release gate catch a broken answer prompt? | Smoke suite with an answer prompt that tells the model to use general knowledge, paraphrase quotes and always answer (`RAGAPP_PROMPTS_DIR`) | Gate fails (exit 1): AQ1 faithfulness 0.55; C13 COVID questions answered instead of declined (decline + must_not); the quote verifier still let no paraphrased quote through | Gate works as intended | `skills.md` #45 |
 | C18 | 2026-12-14 | Does approving an index reach the live app within 2 minutes? | Production pointer moved to the earlier `section` index and back | Live after 20 s and 58 s (60 s polling) | Requirement met | `skills.md` #45 |
 | C19 | 2026-12-14 | Does the input guard still route the security and routing turns? | Golden C15–C19 with history, live Haiku | 17/17 as expected | Guard accepted | `skills.md` #45 |
+| C20 | 2026-12-14 | Should a failing smoke eval block the deploy? | CI run 49204780842: C13.1 (penicillin follow-up) declined correctly but named "antibiotics"; the `must_not` term list failed the turn (16/17 passed, AQ1–AQ3 passed); a re-run of the same code passed | A correct decline can fail the gate on wording alone, blocking deploys that don't change answering | Smoke eval made report-only by default, configurable with the repository variable `SMOKE_EVAL_BLOCKING`; report published on every run (author) | spec v2.13, `.github/workflows/deploy.yml` |
 
 ## Planned
 

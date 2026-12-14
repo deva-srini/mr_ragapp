@@ -1,7 +1,7 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.10
+Version: 2.11
 Last updated: 2026-12-13
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
@@ -58,7 +58,7 @@ in a chat UI and get answers that are **grounded in the book**, with supporting 
 | CR9 | Deployed chatbot with public URL showing answers and evidence | Fly.io |
 | CR10 (optional) | Confidence / answer-quality score and how correctness is checked | `confidence` field, §6.7 |
 | CR11 (optional) | Highlight uncertainty | `uncertainty` field + UI badge |
-| CR12 (optional) | Tracking, monitoring, end-to-end traceability | Built: request ids, `trace_id` per answer, JSON request logs, `request_metrics`, spend from token usage, run and experiment records with `index_version`, prompt and model ids. Langfuse tracing (§10) is described, not built yet (P1) |
+| CR12 (optional) | Tracking, monitoring, end-to-end traceability | Built: request ids, `trace_id` per answer, JSON request logs, `request_metrics`, spend from token usage, run and experiment records with `index_version`, prompt and model ids. Langfuse tracing of every answer, with sessions, step spans, token cost and evaluation scores (§10) |
 
 ### 1.4 Source document facts (measured 2026-12-13 on `raw/principles_of_public_health.pdf`)
 
@@ -811,11 +811,34 @@ evaluation (§8) still uses the real conversation history.
 
 ## 10. Observability and traceability [R][CR optional]
 
-- One Langfuse trace per request (and per ingestion / evaluation run), with spans for each step in §6.1 / §5.1, every LLM call (model, prompt version, tokens, cost, latency), Cohere calls, Chroma queries (index version, k, ids, scores), guardrail decisions with category and reason.
-- Trace metadata: `session_id`, `index_version`, `doc_version`, `prompt_versions`, model ids, `app_version` (git SHA).
-- `trace_id` is returned in every response and shown in the UI → answer ↔ chunks ↔ prompt ↔ models.
-- Prompts are versioned files `prompts/<name>.v<N>.md`; the version is recorded on each span.
-- JSON-line logs to stdout with `trace_id`; request metrics also in `app.db` `request_metrics`.
+Built with the Langfuse Python SDK (v5, OpenTelemetry-based) in `core/tracing.py`. It is on when `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` are set (Fly secrets in production, `.env` locally) and `tracing.enabled` is true; without the keys (tests, CI) every helper is a no-op costing microseconds. `tracing.sample_rate` limits the share of traces sent.
+
+**One trace per answered message, one session per conversation.** The trace id is the response's `trace_id`, so an id shown in the UI or reported by a user opens the trace directly. The chat's `session_id` groups the turns of a conversation; the CLI `chat` gets its own session id, reset by `/new`.
+
+| Observation | Type | Input → output | Notes |
+|---|---|---|---|
+| `answer-question` (root) | span | user message → final answer | metadata: entry point (`api-chat`, `api-chat-stream`, `api-ask`, `cli-chat`, `cli-ask`), answerable, blocked route, confidence label, citations, history turns; `confidence` score (0–1) with its explanation |
+| `understand-question` | span | message → route, standalone query, sub-queries | input category, reason, decided by `rules` / `classifier`, latency |
+| `classify-input`, `rewrite-query` | generation | role-labelled messages → parsed verdict / rewrite | run in parallel threads; nest correctly because the pool copies the caller's context |
+| `retrieve-context` | retriever | query + extra queries → chunk ids, doc, pages, heading, rerank relevance | index versions in metadata |
+| `embed-query` | embedding | query text | Cohere model and billed input tokens |
+| `rerank-passages` | retriever | query, candidate count → ranked positions with relevance | Cohere model and billed search units in metadata |
+| `write-answer` | span | question → outcome, answer | attempts, rejected quotes |
+| `generate-answer` | generation | system + user messages → parsed answer JSON | one per attempt; model actually used (fallbacks), usage incl. cache tokens, effort, `retry`, time to first token when streamed |
+| `verify-citations` | guardrail | proposed citations → verified quotes, rejected with reason | WARNING level when nothing verified |
+| `check-output` | guardrail | answer → `pass` / `safety_note` / `fallback` | `classify-output` generation nested |
+
+Every generation records the prompt file and version (e.g. `answer.v3`) in its metadata. Names are verb-first and contain no model names or ids, because Langfuse dashboards and evaluators select observations by name: change them only deliberately.
+
+**Environments and evaluation.** Traces carry the app's `ENV` (`dev`, `prod`); golden-set runs use the `evaluation` environment so they stay out of production views, with one session per golden conversation (`<run_id>/<conversation>`) and the run id in the metadata. After a run, each turn's trace gets scores `page_recall`, `faithfulness`, `key_point_coverage` (when judged) and `eval_passed` (with the failures as comment); the judge call itself is a `grade-answer` generation.
+
+**Privacy and noise.** E-mail addresses and phone numbers are masked in every exported attribute before export. The Anthropic SDK emits its own OpenTelemetry spans for each call; they are filtered out, since the named generations above already carry the same model, usage and cost and exporting both would count every call twice. There are no user accounts, so traces have no `user_id`.
+
+**Release.** `release` is the deployed Fly image (`FLY_IMAGE_REF`), which identifies the build; locally it is empty.
+
+Also: `trace_id` in every response and the UI; JSON-line logs with `trace_id`; request metrics in `app.db` `request_metrics`.
+
+Not traced yet: ingestion runs (P1; a run makes hundreds of calls and needs its own trace layout), and the daily live evaluation of sampled production traces (§8.4).
 
 ---
 
@@ -1017,7 +1040,7 @@ async def retrieve_with_reflection(
 **Evaluation and experiments**
 - S-EVAL-1: `golden.v1.yaml` (20 conversations, 70 turns) checked by the author, status changed from `draft` to `verified`; every evidence quote resolves to a chunk in the active index.
 - S-EVAL-2: The full gate passes all thresholds and writes its report; a deliberately broken prompt makes it fail.
-- S-EVAL-3: Live eval scores appear on Langfuse traces.
+- S-EVAL-3: Live eval scores appear on Langfuse traces. (Golden-set run scores do; the daily live evaluation is not built yet.)
 - S-EXP-1: E1–E4 each have runs in `experiments.db` with ≥ 2 arms and a `compare --vs` result, a decision record written *before* the runs (rule) and *after* (result), and the config reflects the winner.
 
 **Observability / deploy / docs**
@@ -1129,3 +1152,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.8 | 2026-12-13 | Tech stack and CR12 match what was built: Anthropic SDK instead of Pydantic AI; own judge in P0 with RAGAS and a second judge in P1; traceability items built vs Langfuse described only (§1.3, §3) |
 | 2.9 | 2026-12-13 | AQ3's judge scores are reported but no longer gated: its faithfulness varied 0.80–0.92 across six runs, so the v2.7 threshold of 0.85 made releases fail at random (author decision); AQ1/AQ2 unchanged (§8.3) |
 | 2.10 | 2026-12-14 | Hardcoded values moved to configuration: book names and descriptions in fixed replies and the safety note come from the document profiles; confidence weights and cut-offs (`confidence`), answer limits (`generation`: quote length 3–40 words, max tokens, effort, attempts), index polling interval and the `must_not` book rules (`eval/must_not.yaml`) are configuration (§6.2, §6.5, §6.7) |
+| 2.11 | 2026-12-14 | Langfuse tracing built (§10): one trace per answer keyed by the response `trace_id`, chat sessions, named step observations, generations with model, usage and prompt version, confidence and golden-eval scores, `evaluation` environment, masking, Anthropic SDK duplicate spans filtered; CR12 and S-EVAL-3 updated |

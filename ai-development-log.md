@@ -1237,3 +1237,25 @@ corrected by hand.
   the repository: build and approve one first, ~6 min). The overview's set-up section gained the
   same prerequisites and notes, and its deploy sentence, still saying "a person starts the
   deploy", now describes the automatic deploy and the configurable smoke gate. Pushed.
+
+### 64. Package for sending — 2026-12-14
+
+- **Goal:** a light zip of the project without data objects, logs or `.env`.
+- **Tools / models:** Claude Code (Opus 5.5).
+- **Key prompts:** "now I want to zip and send ... keep it light weight, shouldn't include any
+  objects or logs. dont include .env in the zip"; "include the langfuse template inside
+  .env.example".
+- **AI output:** `public-health-knowledge-assistant.zip` (next to the repository folder) built
+  with `git archive` from the pushed commit, so it holds only tracked files: no `.env`, `data/`
+  (indexes, Chroma, SQLite), reports, logs, `.venv`, caches or working files. `.env.example`'s
+  Langfuse block gained the expected value formats as comment lines.
+- **Validation:** zip listing checked for env files, databases, logs, indexes and caches (none);
+  unpacked into an empty folder, `uv sync --all-extras` and `pytest` (326 passed);
+  `.env.example` parses with the Langfuse values empty (tracing off).
+- **Corrections / decisions:**
+  - The Langfuse template was already in `.env.example`; the formats were first added as inline
+    comments, then moved to their own lines: `docs/deploy.md` pipes whole `.env` lines into
+    `fly secrets import`, which would have put a trailing comment inside a secret.
+  - The book's scanned PDF (15.8 MB, most of the zip) is kept: ingestion needs it, and a fresh
+    setup can't build an index without it.
+

@@ -6,7 +6,9 @@ book, with word-for-word quotes and the PDF page each quote comes from.
 
 - **Live app:** https://ragapp-api.fly.dev (chat UI; API under `/api/v1`, OpenAPI at `/docs`)
 - **Solution overview (start here):** [`docs/solution-overview.html`](docs/solution-overview.html) —
-  system design, flow diagrams, techniques, experiments, evaluation and future work
+  system design, flow diagrams, techniques, experiments, evaluation and future work. Also
+  readable without the repository at https://ragapp-api.fly.dev/overview ("How it works" in
+  the chat UI), with its links to the spec, README and other project files working there too
 - **Original design notes:** [`docs/spec/rawspec.md`](docs/spec/rawspec.md) — the product owner's
   first write-up of the approach, from which the spec was developed
 - **Design:** [`docs/spec/SPEC.md`](docs/spec/SPEC.md) (spec, versioned) ·

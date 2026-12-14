@@ -1049,3 +1049,29 @@ corrected by hand.
     with one production question: its trace arrived with all 12 observations, environment
     `prod`, the chat session id, the Fly image as release, entry point `api-chat`, cost ≈ $0.028.
   - Not traced yet: ingestion runs; CI smoke evaluations (no Langfuse secrets in GitHub).
+
+### 57. Solution overview served by the app — 2026-12-14
+
+- **Goal:** let reviewers read the solution overview without cloning the private repository.
+- **Tools / models:** Claude Code (Opus 5.5); Chrome for a visual check.
+- **Key prompts:** "can you add the @docs/solution-overview.html in the fast api as well and
+  provide link in the UI. So that reviewers can go through the document w/o cloning the code".
+- **AI output:** `answer_engine/overview.py` and two routes: `/overview` (the overview, its
+  relative links rewritten to `/overview/files/<path>`) and `/overview/files/<path>` (Markdown
+  rendered with markdown-it, raw HTML dropped; YAML, JSON and code as text; `web/doc.css` in the
+  UI palette). Only files linked from the overview, and from the Markdown pages it links to, are
+  served (26 files); everything else is a 404. "How it works" link in the chat UI header. Image
+  copies those files to `/app/site` (`.dockerignore` opened only for them). Spec v2.12 (§7),
+  README.
+- **Validation:** 3 unit tests (link rewriting, allow-list incl. traversal and `.env`, no raw
+  HTML) and 2 API tests; full suite, pyright, ruff. Image built locally: 26 files present, no
+  `.env`. Local server checked in Chrome: header link, rendered spec page in dark mode.
+- **Corrections / decisions:**
+  - Served at `/overview`, not `/docs`, which is FastAPI's API reference (decided by Claude).
+  - The repository is private, so links to GitHub wouldn't work for reviewers; the linked files
+    are served from the image instead (decided by Claude).
+  - The Chrome check showed the spec's "Last updated" date had not been changed in v2.10 and
+    v2.11; corrected in v2.12.
+  - Docs-only pushes still skip the deploy, so a later documentation change reaches `/overview`
+    with the next code deploy or a manual run of the deploy workflow. Left as is; raised with the
+    author.

@@ -238,3 +238,24 @@ def test_responses_carry_a_request_id(setup) -> None:
     client, _ = setup
     response = client.post("/api/v1/ask", json={"question": "q"}, headers={"x-request-id": "abc"})
     assert response.headers["x-request-id"] == "abc"
+
+
+# ---- solution overview (spec §7) ----
+
+
+def test_the_overview_and_its_linked_files_are_served(setup) -> None:
+    client, _ = setup
+
+    overview = client.get("/overview")
+    assert overview.status_code == 200
+    assert 'href="/overview/files/docs/spec/SPEC.md"' in overview.text
+    spec = client.get("/overview/files/docs/spec/SPEC.md")
+    assert spec.status_code == 200 and "<h1>" in spec.text
+    assert client.get("/overview/files/.env").status_code == 404
+    assert client.get("/overview/files/src/core/config.py").status_code == 404  # not linked
+
+
+def test_the_chat_ui_links_to_the_overview(setup) -> None:
+    client, _ = setup
+
+    assert 'href="/overview"' in client.get("/").text

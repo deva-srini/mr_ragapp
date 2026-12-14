@@ -1,8 +1,11 @@
-# Only pyproject.toml, uv.lock, README.md, src/, config/, prompts/, web/ and deploy/entrypoint.sh
-# are needed to build the image; keep everything else (data, secrets, tests) out of the context.
+# The image needs pyproject.toml, uv.lock, README.md, src/, config/, prompts/, web/ and
+# deploy/entrypoint.sh to run, plus the files the solution overview links to (docs/, skills/,
+# skills.md, eval/, the acceptance answers and the workflows), which the app serves at /overview.
+# Everything else (data, secrets, tests) stays out of the context.
 .venv
 .git
-.github
+.github/*
+!.github/workflows
 .claude
 .env
 .env.*
@@ -10,11 +13,10 @@
 data
 raw
 misc
-docs
-eval
 tasks
 experiments
-outputs
+outputs/*
+!outputs/acceptance_answers.json
 reports
 scripts
 tests

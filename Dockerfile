@@ -22,10 +22,21 @@ COPY --from=builder /app/.venv /app/.venv
 COPY config ./config
 COPY prompts ./prompts
 COPY web ./web
+# The solution overview and the project files it links to, served read-only at /overview.
+COPY README.md skills.md ./site/
+COPY docs ./site/docs
+COPY skills ./site/skills
+COPY eval ./site/eval
+COPY outputs/acceptance_answers.json ./site/outputs/
+COPY .github/workflows ./site/.github/workflows
+COPY src ./site/src
+COPY config ./site/config
+COPY prompts ./site/prompts
 COPY --chmod=0755 deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV PATH="/app/.venv/bin:$PATH" \
     ENV=prod \
     DATA_DIR=/data \
+    RAGAPP_SITE_DIR=/app/site \
     HOME=/home/app \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

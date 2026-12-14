@@ -202,6 +202,12 @@ a { color: var(--accent); }
   padding: 16px 32px;
   border-bottom: 1px solid var(--border);
 }
+.topbar-link {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 16px;
+  white-space: nowrap;
+}
 .app-title {
   margin: 0;
   font-size: 24px;

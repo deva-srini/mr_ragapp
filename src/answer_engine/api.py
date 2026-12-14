@@ -19,11 +19,12 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from answer_engine.limits import RateLimiter, SpendMeter
+from answer_engine.overview import SITE_DIR, Overview
 from answer_engine.pipeline import AnswerResponse, Confidence
 from answer_engine.rewrite import ChatTurn
 from answer_engine.sessions import SessionStore
@@ -89,6 +90,7 @@ class Services:
 
 def create_app(
     web_dir: Path = WEB_DIR,
+    site_dir: Path = SITE_DIR,
     services: Services | None = None,
     start_background: bool = True,
 ) -> FastAPI:
@@ -281,6 +283,23 @@ def create_app(
             raise HTTPException(401, "Not allowed.")
         changed = svc().indexes.refresh()
         return {"changed": changed, "indexes": [i.index_version for i in svc().indexes.current()]}
+
+    # ---- solution overview, readable without the repository (spec §7) ----
+
+    overview = Overview(site_dir)
+
+    @app.get("/overview", response_class=HTMLResponse, include_in_schema=False)
+    def overview_page() -> HTMLResponse:
+        if not overview.available():
+            raise HTTPException(404, "The solution overview isn't included in this build.")
+        return HTMLResponse(overview.page())
+
+    @app.get("/overview/files/{path:path}", response_class=HTMLResponse, include_in_schema=False)
+    def overview_file(path: str) -> HTMLResponse:
+        page = overview.file(path)
+        if page is None:
+            raise HTTPException(404, "Not a file linked from the solution overview.")
+        return HTMLResponse(page)
 
     # Mounted last so API routes take precedence over static files.
     app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")

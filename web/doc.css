@@ -1,0 +1,57 @@
+/* Project files linked from the solution overview (/overview/files/...). Same palette as the
+   chat UI: Munich Re-style navy, blue and greys; square corners, no shadows. */
+:root {
+  --bg: #FFFFFF;
+  --surface: #F4F6F8;
+  --text: #0F1E32;
+  --muted: #5E6670;
+  --border: #D5D9DE;
+  --accent: #3350B8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0B1626;
+    --surface: #13233A;
+    --text: #E8ECF1;
+    --muted: #B3BAC3;
+    --border: #2A3A52;
+    --accent: #8FA6F0;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 18px/1.6 Arial, Helvetica, sans-serif;
+}
+a { color: var(--accent); }
+.doc-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: baseline;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.doc-path { color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; }
+.doc { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3 { font-weight: 300; line-height: 1.25; }
+h1 { font-size: 36px; }
+h2 { font-size: 28px; margin-top: 40px; }
+h3 { font-size: 22px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.88em; }
+pre {
+  overflow-x: auto;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+pre code { font-size: inherit; }
+table { display: block; overflow-x: auto; border-collapse: collapse; margin: 16px 0; font-size: 16px; }
+th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--surface); }
+blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid var(--accent); color: var(--muted); }

@@ -1,8 +1,8 @@
 # Spec: Public Health Knowledge Assistant (RAG App) — V1
 
 Status: **locked**
-Version: 2.11
-Last updated: 2026-12-13
+Version: 2.12
+Last updated: 2026-12-14
 Sources: the requirements document for the knowledge assistant; `docs/spec/rawspec.md` (author's design notes)
 Change history: §21
 
@@ -629,6 +629,7 @@ Static `index.html`, `app.css`, `app.js` served at `/`. No build step, no framew
 - **Each answer:** text; confidence badge (text + colour); uncertainty note; collapsible **Evidence** — per chunk: id, PDF page (+ printed page), heading path, quote, buttons to open the full chunk and the page image; cited figures shown inline.
 - Empty chat shows the 3 acceptance questions as clickable examples.
 - Works at ≥ 360 px width; keyboard usable; labelled controls. Errors show readable messages.
+- **Header link "How it works"** opens the solution overview (`docs/solution-overview.html`) at `/overview`, so the design can be read without the repository. Its links to project files (spec, README, prompts, evaluation files, workflows, …) point to `/overview/files/<path>`: Markdown is rendered (raw HTML in it is dropped), other text files are shown as text. Only files the overview links to, and files those Markdown pages link to, are served; any other path is a 404. The image copies these files to `/app/site`. Docs-only pushes don't trigger a deploy (§11), so documentation changes reach `/overview` with the next deploy, or with a manual run of the deploy workflow.
 
 ---
 
@@ -1153,3 +1154,4 @@ Versions 0.1–0.5 were review drafts in one working session and were not commit
 | 2.9 | 2026-12-13 | AQ3's judge scores are reported but no longer gated: its faithfulness varied 0.80–0.92 across six runs, so the v2.7 threshold of 0.85 made releases fail at random (author decision); AQ1/AQ2 unchanged (§8.3) |
 | 2.10 | 2026-12-14 | Hardcoded values moved to configuration: book names and descriptions in fixed replies and the safety note come from the document profiles; confidence weights and cut-offs (`confidence`), answer limits (`generation`: quote length 3–40 words, max tokens, effort, attempts), index polling interval and the `must_not` book rules (`eval/must_not.yaml`) are configuration (§6.2, §6.5, §6.7) |
 | 2.11 | 2026-12-14 | Langfuse tracing built (§10): one trace per answer keyed by the response `trace_id`, chat sessions, named step observations, generations with model, usage and prompt version, confidence and golden-eval scores, `evaluation` environment, masking, Anthropic SDK duplicate spans filtered; CR12 and S-EVAL-3 updated |
+| 2.12 | 2026-12-14 | Solution overview served at `/overview` with its linked project files, and linked from the chat UI header, so the design can be read without the repository (§7); "Last updated" corrected (missed in 2.10 and 2.11) |

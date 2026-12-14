@@ -82,6 +82,9 @@ figure.shot img { display: block; width: 100%; height: auto; border: 1px solid v
 .tag { display: inline-block; font-size: 13px; border: 1px solid var(--accent); color: var(--accent); padding: 0 6px; white-space: nowrap; }
 .tag.built { border-color: var(--ok); color: var(--ok); }
 .tag.desc { border-color: var(--warn-line); color: var(--warn-line); }
+.tag.next { border-color: var(--accent); color: var(--accent); }
+.tag.later { border-color: var(--muted); color: var(--muted); }
+table.future td:first-child { width: 72px; }
 .aq { border-top: 2px solid var(--accent); padding-top: 6px; margin-top: 32px; }
 .answer { background: var(--surface-accent); border: 1px solid var(--rule); padding: 14px 18px; margin: 10px 0; }
 blockquote { margin: 8px 0 14px; padding-left: 14px; border-left: 3px solid var(--rule); color: var(--muted); }
@@ -1179,38 +1182,66 @@ Fly config and CI/CD; README, deploy guide, experiment write-ups and this page.<
 <!-- ============================================================== 17 -->
 <section id="future">
 <h2>17 · Future enhancements</h2>
-<h3>Next steps from the logs</h3>
-<ol>
-  <li><strong>Improve <a href="#aq3">AQ3</a></strong> (currently a documented limitation, reported but not gated, <a href="#exp-C15">C15</a>). Options:
-    <ul>
-      <li>raise <code>final_k</code> or give sub-queries a reserved share of the context;</li>
-      <li>ask the model to answer each sub-question from its own evidence before combining.</li>
-    </ul></li>
-  <li><strong>A larger golden set</strong> to separate the close E2 configurations: the re-run on the reviewed set (<a href="#exp-C16">C16</a>) gave identical results, and 57 questions can't tell a 4-point difference from noise.</li>
-  <li><strong>Calibrate confidence (E3):</strong> fit the weights on judged correctness and test that "high" answers are correct more often than "low" ones. E3 also covers <code>final_k</code> and reflection rounds.</li>
-  <li><strong>OCR accuracy (E1):</strong> CER/WER against the Gutenberg text for RapidOCR, Tesseract, EasyOCR and a VLM, with and without upscaling, plus a quality gate that sends weak pages to the VLM.</li>
-  <li><strong>Live evaluation on Langfuse traces:</strong> reference-free faithfulness and relevancy on a daily sample of production traces, written back as scores, plus tracing of ingestion runs.</li>
-  <li><strong>Incremental page-level ingestion</strong> with a change report. Pages are diffed by masked perceptual hash and blocks by content hash, so only changed text is re-embedded. The HTML report shows page images side by side, text diffs, chunk changes and smoke-eval deltas.</li>
-  <li><strong>Reflection loop and memory:</strong> a Haiku sufficiency check with up to 3 retrieval rounds, and condensed session memory every 6 turns.</li>
-  <li><strong>Ingestion in the cloud:</strong> one-off Fly machines started on demand, on a daily schedule or by a Tigris upload webhook.</li>
-  <li><strong>Guardrail and prompt experiments</strong> (E4, E5), with a 100-question false-block set.</li>
-  <li><strong>Load testing</strong> at the 10-user target, then the shared store needed to scale beyond one machine.</li>
-  <li><strong>Optional deploy approval:</strong> GitHub required reviewers on the <code>production</code> environment (needs a paid plan for private repositories), if a human sign-off before code deploys is wanted again.</li>
-</ol>
-<h3>Deferred to a later version (spec §18)</h3>
-<ul>
-  <li><strong>Semantic cache:</strong> exact-match + semantic layer on the standalone query, keyed by index and prompt version, invalidated on activation.</li>
-  <li><strong>Multi-document UI:</strong> manage documents and choose which ones to search from the chat.</li>
-  <li><strong>Authentication</strong> and per-user history across devices.</li>
-  <li>Large-scale load testing and autoscaling.</li>
-  <li>Judge ↔ human alignment.</li>
-  <li>Langfuse prompt management.</li>
-  <li>MLflow / <code>ranx</code> once experiment runs outgrow a CLI table.</li>
-  <li>Small local guardrail classifiers, if Haiku latency or cost becomes a problem.</li>
-  <li>Chroma server, only for several writers or a much larger corpus.</li>
-  <li>Generating document profiles automatically.</li>
-  <li>Uploads and languages other than English.</li>
-</ul>
+<p>Grouped by module. <span class="tag next">next</span> items come out of the experiment and development logs and are the planned next steps; <span class="tag later">later</span> items were deliberately left out of this version (spec §18) and wait for a concrete need.</p>
+<h3>Ingestion and OCR</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag next">next</span></td><td><strong>OCR accuracy (E1):</strong> CER/WER against the Gutenberg text for RapidOCR, Tesseract, EasyOCR and a VLM, with and without upscaling, plus a quality gate that sends weak pages to the VLM.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Incremental page-level ingestion with a change report.</strong> Pages are diffed by masked perceptual hash and blocks by content hash, so only changed text is re-embedded. The HTML report shows page images side by side, text diffs, chunk changes and smoke-eval deltas.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Ingestion in the cloud:</strong> one-off Fly machines started on demand, on a daily schedule or by a Tigris upload webhook.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Generated document profiles:</strong> draft a new document's profile automatically instead of writing it by hand.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Uploads and languages other than English.</strong></td></tr>
+</tbody></table></div>
+<h3>Retrieval and answering</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag next">next</span></td><td><strong>Improve <a href="#aq3">AQ3</a></strong> (a documented limitation, reported but not gated, <a href="#exp-C15">C15</a>): raise <code>final_k</code> or give sub-queries a reserved share of the context, or ask the model to answer each sub-question from its own evidence before combining.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Reflection loop and memory:</strong> a Haiku sufficiency check with up to 3 retrieval rounds, and condensed session memory every 6 turns.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Calibrate confidence (E3):</strong> fit the weights on judged correctness and test that "high" answers are correct more often than "low" ones; E3 also covers <code>final_k</code> and reflection rounds.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Semantic cache:</strong> exact-match + semantic layer on the standalone query, keyed by index and prompt version, invalidated on activation.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Chroma server,</strong> only for several writers or a much larger corpus.</td></tr>
+</tbody></table></div>
+<h3>Guardrails and safety</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag next">next</span></td><td><strong>Guardrail and prompt experiments (E4, E5),</strong> with a 100-question false-block set.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Let correct declines name the modern term:</strong> the <code>must_not</code> check fails a decline such as "written before antibiotics were known" (<a href="#exp-C20">C20</a>); exempt declines, or tighten the answer prompt, then switch the smoke-eval gate back to blocking.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Small local guardrail classifiers,</strong> if Haiku latency or cost becomes a problem.</td></tr>
+</tbody></table></div>
+<h3>Evaluation and experiments</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag next">next</span></td><td><strong>A larger golden set</strong> to separate the close E2 configurations: the re-run on the reviewed set (<a href="#exp-C16">C16</a>) gave identical results, and 57 questions can't tell a 4-point difference from noise.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Judge ↔ human alignment:</strong> measure how often the Opus judge agrees with human grades.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>MLflow / <code>ranx</code></strong> once experiment runs outgrow a CLI table.</td></tr>
+</tbody></table></div>
+<h3>Observability</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag next">next</span></td><td><strong>Live evaluation on Langfuse traces:</strong> reference-free faithfulness and relevancy on a daily sample of production traces, written back as scores.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Trace ingestion runs,</strong> so an answer links to the run that built its index.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Langfuse prompt management,</strong> instead of versioned prompt files.</td></tr>
+</tbody></table></div>
+<h3>Product and UI</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag later">later</span></td><td><strong>Multi-document UI:</strong> manage documents and choose which ones to search from the chat.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Authentication</strong> and per-user history across devices.</td></tr>
+</tbody></table></div>
+<h3>Platform, scale and release</h3>
+<div class="table-wrap"><table class="future">
+<thead><tr><th>When</th><th>Enhancement</th></tr></thead>
+<tbody>
+<tr><td><span class="tag next">next</span></td><td><strong>Load testing</strong> at the 10-user target, then the shared store needed to scale beyond one machine.</td></tr>
+<tr><td><span class="tag next">next</span></td><td><strong>Optional deploy approval:</strong> GitHub required reviewers on the <code>production</code> environment (needs a paid plan for private repositories), if a human sign-off before code deploys is wanted again.</td></tr>
+<tr><td><span class="tag later">later</span></td><td><strong>Large-scale load testing and autoscaling.</strong></td></tr>
+</tbody></table></div>
 </section>
 
 <footer>

@@ -1184,3 +1184,19 @@ corrected by hand.
     logs showed both red runs (#13, #14) were Anthropic credit exhaustion. Caption corrected.
   - The report shots were first placed two per row and were unreadable; made full width.
   - Not pushed.
+
+### 62. Future enhancements merged and grouped by module — 2026-12-14
+
+- **Goal:** one future-work section instead of "Next steps from the logs" and "Deferred to a
+  later version", organised by topic.
+- **Tools / models:** Claude Code (Opus 5.5); headless Chrome for the visual check.
+- **Key prompts:** "combine future enhancements and deferred for later sections into one.
+  Organize properly into high level topics / modules".
+- **AI output:** section 17 rewritten as seven groups (ingestion and OCR; retrieval and
+  answering; guardrails and safety; evaluation and experiments; observability; product and UI;
+  platform, scale and release), each a table with a `next` or `later` tag per item, so the
+  priority from the two old lists is kept.
+- **Validation:** all 22 earlier items present; HTML parses; section rendered and checked.
+- **Corrections / decisions:** one item added: the open C20 issue (correct declines failing
+  `must_not`), which belongs on the list since it is why the smoke gate is report-only. Two items
+  split: live evaluation and tracing ingestion runs. Not pushed.
